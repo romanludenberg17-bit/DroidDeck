@@ -56,12 +56,12 @@ object EmpireEngine {
     fun steamEdition(exe: File): Boolean = exe.parentFile?.let { GameLocator.findChild(it, "steam_api.dll") } != null
 
     /**
-     * The Steam edition checks ownership through a running Steam client, so it starts as a Steam shortcut in a
-     * Steam session; any other copy runs straight through Proton. Runs on a worker thread.
+     * Runs mafia2.exe straight through Proton unless the player turned on the Steam route: the Steam edition
+     * checks ownership through a running Steam client, so it then starts as a Steam shortcut. Runs on a worker thread.
      */
-    fun target(context: Context, exe: File): Target? {
+    fun target(context: Context, exe: File, viaSteam: Boolean): Target? {
         val app = context.applicationContext
-        val target = if (!steamEdition(exe)) Target(SCOPE, false, 0L) else {
+        val target = if (!viaSteam || !steamEdition(exe)) Target(SCOPE, false, 0L) else {
             ensureSteamAppId(exe.parentFile)
             val game = when (val r = AddedGames.addExe(app, exe)) {
                 is AddedGames.AddResult.Added -> r.game

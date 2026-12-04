@@ -129,7 +129,6 @@ public class GameLocator {
             boolean steam = findChild(pc, "steam_api.dll") != null;
             res.put("edition", edition + (steam ? " · Steam" : " · без DRM"));
             res.put("steam", steam);
-            if (steam) warnings.put("Это версия из Steam: игра проверяет покупку через Steam. При первом запуске откроется окно входа в Steam — войдите в аккаунт, на котором куплена Mafia II.");
 
             File sds = findChild(pc, "sds");
             if (sds == null || !sds.isDirectory()) {

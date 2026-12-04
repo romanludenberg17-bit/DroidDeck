@@ -157,6 +157,8 @@ class EmpireActivity : Activity() {
     }
 
     /** Runs on the worker when the launcher comes back: chains PhysX into the game, or steps back after a failed start. */
+    private fun gameJson(): JSONObject? = prefs.getString(EmpirePrefs.GAME, null)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
     private fun afterSession() {
         if (SessionState.running) return
         if (prefs.getBoolean(EmpirePrefs.PENDING_PHYSX, false)) {
@@ -171,7 +173,9 @@ class EmpireActivity : Activity() {
             prefs.edit().putBoolean(EmpirePrefs.LAUNCH_STARTED, false).apply()
             if (!ok) {
                 val note = EmpireFallback.stepBack(this, hardware())
-                emitText("gameError", "Игра не вывела картинку. " + (note ?: "Все запасные режимы уже испробованы — сохраните отчёт и пришлите его нам."))
+                val steamHint = if (gameJson()?.optBoolean("steam") == true && EmpirePrefs.settings(this).optInt("steam", 0) == 0)
+                    " Если у вас версия из Steam, включите «Запуск через Steam» в настройках, раздел «Совместимость»." else ""
+                emitText("gameError", "Игра не вывела картинку. " + (note ?: "Все запасные режимы уже испробованы — сохраните отчёт и пришлите его нам.") + steamHint)
             }
         }
     }
@@ -284,7 +288,7 @@ class EmpireActivity : Activity() {
             emitText("gameError", "Папка с игрой больше не найдена. Выберите её заново.")
             return
         }
-        val target = EmpireEngine.target(this, exe)
+        val target = EmpireEngine.target(this, exe, settings.optInt("steam", 0) == 1)
         if (target == null) {
             emitText("gameError", "Папка с игрой лежит там, куда среда запуска не дотягивается. Перенесите игру во внутреннюю память.")
             return
