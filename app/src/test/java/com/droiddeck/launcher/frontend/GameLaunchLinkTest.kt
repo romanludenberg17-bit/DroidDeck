@@ -99,7 +99,7 @@ class GameShortcutIntentTest {
         val launchers = activity.packageManager.queryIntentActivities(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(activity.packageName), 0)
 
-        assertEquals(listOf("com.droiddeck.launcher.MainActivity"), launchers.map { it.activityInfo.name })
+        assertEquals(listOf("com.rommyapps.empiredroid.EmpireActivity"), launchers.map { it.activityInfo.name })
         assertEquals(android.content.ComponentName(activity, "com.droiddeck.launcher.MainActivity"), LauncherIcon.activity(activity))
     }
 
