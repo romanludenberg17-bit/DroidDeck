@@ -94,49 +94,49 @@ public class GameLocator {
             File root = normalize(picked);
             if (root == null) {
                 if (definitiveEdition(picked)) {
-                    errors.put("Это Mafia II: Definitive Edition. Она не поддерживается: нужна Mafia II Classic (2010) из Steam или GOG.");
+                    errors.put(Lang.t("Это Mafia II: Definitive Edition. Она не поддерживается: нужна Mafia II Classic (2010) из Steam или GOG.", "This is Mafia II: Definitive Edition. It is not supported: you need Mafia II Classic (2010) from Steam or GOG."));
                     return finish(res, errors, warnings);
                 }
-                errors.put("В этой папке нет игры. Нужна папка, внутри которой лежит папка pc с файлом mafia2.exe.");
+                errors.put(Lang.t("В этой папке нет игры. Нужна папка, внутри которой лежит папка pc с файлом mafia2.exe.", "No game in this folder. Pick the folder that holds a pc folder with mafia2.exe inside."));
                 return finish(res, errors, warnings);
             }
             res.put("root", root.getAbsolutePath());
             String path = root.getAbsolutePath();
             if (!path.matches("[\\x20-\\x7E]+"))
-                errors.put("В пути к игре есть русские буквы или спецсимволы. Переименуйте папки латиницей, например /Games/Mafia2.");
+                errors.put(Lang.t("В пути к игре есть русские буквы или спецсимволы. Переименуйте папки латиницей, например /Games/Mafia2.", "The game path has non-Latin letters or special characters. Rename the folders in Latin letters, for example /Games/Mafia2."));
             if (path.contains(":") || path.contains("\\"))
-                errors.put("В пути к игре есть символ «:» или «\\». Переименуйте папку.");
+                errors.put(Lang.t("В пути к игре есть символ «:» или «\\». Переименуйте папку.", "The game path contains \":\" or \"\\\". Rename the folder."));
 
             File pc = findChild(root, "pc");
             File exe = findChild(pc, EXE);
             res.put("exe", "pc/" + exe.getName());
             long size = exe.length();
-            if (size < 1024 * 1024) errors.put("Файл mafia2.exe повреждён или скопирован не до конца (" + size + " байт).");
-            else if (isPe64(exe)) errors.put("Этот mafia2.exe 64-битный — это Definitive Edition, она не поддерживается. Нужна Mafia II Classic (2010).");
-            else if (!isPe32(exe)) errors.put("Файл mafia2.exe не похож на исполняемый файл Windows. Скопируйте игру заново.");
+            if (size < 1024 * 1024) errors.put(Lang.t("Файл mafia2.exe повреждён или скопирован не до конца (" + size + " байт).", "mafia2.exe is damaged or was not copied completely (" + size + " bytes)."));
+            else if (isPe64(exe)) errors.put(Lang.t("Этот mafia2.exe 64-битный — это Definitive Edition, она не поддерживается. Нужна Mafia II Classic (2010).", "This mafia2.exe is 64-bit, which means Definitive Edition. It is not supported: you need Mafia II Classic (2010)."));
+            else if (!isPe32(exe)) errors.put(Lang.t("Файл mafia2.exe не похож на исполняемый файл Windows. Скопируйте игру заново.", "mafia2.exe does not look like a Windows program. Copy the game again."));
 
             String edition = "Classic edition";
             if (hash && size == KNOWN_SIZE) {
                 String sha = sha256(exe);
                 if (!KNOWN_SHA256.equals(sha)) {
-                    edition = "Classic edition, изменённый exe";
-                    warnings.put("mafia2.exe отличается от оригинала. Если игра не запустится, верните оригинальный файл из Steam или GOG.");
+                    edition = Lang.t("Classic edition, изменённый exe", "Classic edition, modified exe");
+                    warnings.put(Lang.t("mafia2.exe отличается от оригинала. Если игра не запустится, верните оригинальный файл из Steam или GOG.", "mafia2.exe differs from the original. If the game does not start, restore the original file from Steam or GOG."));
                 }
             } else if (size != KNOWN_SIZE) {
-                edition = "Неизвестная версия";
-                warnings.put("Версия mafia2.exe не проверялась в лаунчере. Рекомендуем Classic edition из Steam или GOG. Definitive Edition не поддерживается.");
+                edition = Lang.t("Неизвестная версия", "Unknown version");
+                warnings.put(Lang.t("Версия mafia2.exe не проверялась в лаунчере. Рекомендуем Classic edition из Steam или GOG. Definitive Edition не поддерживается.", "This mafia2.exe version has not been tested with the launcher. Classic edition from Steam or GOG is recommended. Definitive Edition is not supported."));
             }
             boolean steam = findChild(pc, "steam_api.dll") != null;
-            res.put("edition", edition + (steam ? " · Steam" : " · без DRM"));
+            res.put("edition", edition + (steam ? " · Steam" : Lang.t(" · без DRM", " · DRM-free")));
             res.put("steam", steam);
 
             File sds = findChild(pc, "sds");
             if (sds == null || !sds.isDirectory()) {
                 File esds = findChild(root, "edit");
-                if (esds == null) errors.put("Не найдены архивы игры (папка pc/sds). Скорее всего, игра скопирована не полностью.");
+                if (esds == null) errors.put(Lang.t("Не найдены архивы игры (папка pc/sds). Скорее всего, игра скопирована не полностью.", "The game archives (pc/sds) are missing. The game was probably not copied completely."));
             } else {
                 int empty = countEmpty(sds, 0);
-                if (empty > 0) errors.put("В папке pc/sds " + empty + " пустых файлов. Копирование оборвалось, скопируйте игру ещё раз.");
+                if (empty > 0) errors.put(Lang.t("В папке pc/sds " + empty + " пустых файлов. Копирование оборвалось, скопируйте игру ещё раз.", empty + " empty files in pc/sds. The copy was cut short; copy the game again."));
             }
 
             int physxBroken = 0, physxFound = 0;
@@ -148,12 +148,12 @@ public class GameLocator {
                     if (f.length() == 0) physxBroken++;
                 }
             }
-            if (physxBroken > 0) errors.put("Файлы PhysX в папке pc повреждены (" + physxBroken + " шт. по 0 байт). Скопируйте их заново.");
-            if (physxFound == 0) warnings.put("В папке pc нет файлов PhysX. Игра может вылететь при загрузке.");
+            if (physxBroken > 0) errors.put(Lang.t("Файлы PhysX в папке pc повреждены (" + physxBroken + " шт. по 0 байт). Скопируйте их заново.", "PhysX files in pc are damaged (" + physxBroken + " files of 0 bytes). Copy them again."));
+            if (physxFound == 0) warnings.put(Lang.t("В папке pc нет файлов PhysX. Игра может вылететь при загрузке.", "No PhysX files in pc. The game may crash while loading."));
 
             res.put("sizeBytes", dirSize(root, 0));
         } catch (Exception e) {
-            errors.put("Не удалось прочитать папку: " + e.getMessage());
+            errors.put(Lang.t("Не удалось прочитать папку: " + e.getMessage(), "Could not read the folder: " + e.getMessage()));
         }
         return finish(res, errors, warnings);
     }

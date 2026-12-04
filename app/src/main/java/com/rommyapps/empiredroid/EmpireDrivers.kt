@@ -53,7 +53,7 @@ object EmpireDrivers {
             override fun run() {
                 val busy = menus.pairBusy != null || menus.releaseChecking
                 if (busy && System.currentTimeMillis() - started < TIMEOUT_MS) {
-                    progress(menus.autoStatus.ifEmpty { "Подбираем драйвер видеочипа" })
+                    progress(menus.autoStatus.ifEmpty { Lang.t("Подбираем драйвер видеочипа", "Choosing the graphics driver") })
                     ui.postDelayed(this, 500)
                 } else {
                     Log.i("EmpireDrivers", "auto: ${menus.autoStatus} (${describe(activity)})")

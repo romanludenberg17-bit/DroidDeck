@@ -16,6 +16,7 @@ object EmpirePrefs {
     const val FALLBACK_NOTE = "fallbackNote"
     const val DRIVER_APPLIED = "driverApplied"
     const val SCOPE = "scope"
+    const val LANG = "lang"
 
     fun of(context: Context): SharedPreferences = context.getSharedPreferences(NAME, Context.MODE_PRIVATE)
 

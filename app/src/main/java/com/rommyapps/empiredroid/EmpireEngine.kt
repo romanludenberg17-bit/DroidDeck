@@ -81,20 +81,20 @@ object EmpireEngine {
         val app = context.applicationContext
         if (!runtimeInstalled(app)) {
             val free = StatFs(app.filesDir.path).availableBytes shr 20
-            if (free < NEED_MB) return "Мало памяти: свободно $free МБ, нужно около $NEED_MB МБ. Освободите место и нажмите «Повторить»."
-            progress("Проверяем последнюю версию среды", -1)
+            if (free < NEED_MB) return Lang.t("Мало памяти: свободно $free МБ, нужно около $NEED_MB МБ. Освободите место и нажмите «Повторить».", "Not enough storage: $free MB free, about $NEED_MB MB needed. Free some space and tap Retry.")
+            progress(Lang.t("Проверяем последнюю версию среды", "Checking for the latest environment"), -1)
             val release = LinuxRuntimeInstaller.fetchRelease()
-                ?: return "Не удалось связаться с сервером компонентов (${LinuxRuntimeInstaller.catalogError() ?: "нет сети"}). Проверьте интернет и нажмите «Повторить»."
+                ?: return Lang.t("Не удалось связаться с сервером компонентов (${LinuxRuntimeInstaller.catalogError() ?: "нет сети"}). Проверьте интернет и нажмите «Повторить».", "Could not reach the component server (${LinuxRuntimeInstaller.catalogError() ?: "no network"}). Check your connection and tap Retry.")
             RuntimeInstallService.start(app, release)
             val ok = LinuxRuntimeInstaller.install(app, release) { stage, pct -> progress(stage, pct) }
             if (!ok || !runtimeInstalled(app)) {
-                return "Не удалось установить среду запуска: ${LinuxRuntimeInstaller.installError() ?: "неизвестная ошибка"}. Нажмите «Повторить»."
+                return Lang.t("Не удалось установить среду запуска: ${LinuxRuntimeInstaller.installError() ?: "неизвестная ошибка"}. Нажмите «Повторить».", "Could not install the game environment: ${LinuxRuntimeInstaller.installError() ?: "unknown error"}. Tap Retry.")
             }
         }
         if (!protonInstalled(app)) {
-            progress("Загрузка Proton", -1)
+            progress(Lang.t("Загрузка Proton", "Downloading Proton"), -1)
             val error = ProtonExtras.install(app, ownProton) { stage, pct -> progress(stage, pct) }
-            if (error != null || !protonInstalled(app)) return "Не удалось установить Proton: ${error ?: "нет файлов"}. Нажмите «Повторить»."
+            if (error != null || !protonInstalled(app)) return Lang.t("Не удалось установить Proton: ${error ?: "нет файлов"}. Нажмите «Повторить».", "Could not install Proton: ${error ?: "no files"}. Tap Retry.")
         }
         runCatching { SessionPrefs.setLogsEnabled(app, true) }
         logDir(app).mkdirs()
@@ -213,12 +213,12 @@ object EmpireFallback {
         val note = when {
             driver + 1 < drivers.size -> {
                 s.put("driver", driver + 1)
-                "Драйвер видеочипа переключён на «${drivers[driver + 1]}». Вернуть прежний можно в настройках."
+                Lang.t("Драйвер видеочипа переключён на «${drivers[driver + 1]}». Вернуть прежний можно в настройках.", "Graphics driver switched to ${drivers[driver + 1]}. You can switch back in Settings.")
             }
             cpu > 0 -> {
                 s.put("cpu", cpu - 1)
-                if (cpu == 2) "Режим процессора переключён на «Баланс» — он стабильнее."
-                else "Режим процессора переключён на «Надёжный» — он медленнее, но запускается почти везде."
+                if (cpu == 2) Lang.t("Режим процессора переключён на «Баланс» — он стабильнее.", "CPU mode switched to Balanced, which is more stable.")
+                else Lang.t("Режим процессора переключён на «Надёжный» — он медленнее, но запускается почти везде.", "CPU mode switched to Safe: slower, but it starts almost everywhere.")
             }
             else -> return null
         }

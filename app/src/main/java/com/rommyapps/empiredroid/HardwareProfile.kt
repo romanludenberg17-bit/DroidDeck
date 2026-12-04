@@ -53,9 +53,9 @@ class HardwareProfile(context: Context) {
 
     /** Driver choices the settings page offers for this GPU: the first is always DroidDeck's automatic pick. */
     fun driverChoices(): List<String> = when (vendor) {
-        Vendor.ADRENO -> listOf("Авто (DD-Turnip)", "Встроенный Turnip")
-        Vendor.MALI -> listOf("Авто", "Venus", "Мост")
-        else -> listOf("Системный")
+        Vendor.ADRENO -> listOf(Lang.t("Авто (DD-Turnip)", "Auto (DD-Turnip)"), Lang.t("Встроенный Turnip", "Bundled Turnip"))
+        Vendor.MALI -> listOf(Lang.t("Авто", "Auto"), "Venus", Lang.t("Мост", "Bridge"))
+        else -> listOf(Lang.t("Системный", "System"))
     }
 
     fun toJson(): JSONObject = JSONObject()

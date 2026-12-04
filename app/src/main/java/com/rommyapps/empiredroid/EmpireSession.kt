@@ -150,10 +150,10 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             loading.setBackgroundColor(BG)
             loading.isClickable = true
             loading.setPadding(dp(48f), dp(24f), dp(48f), dp(24f))
-            title.text = if (kind == Kind.PHYSX) "Устанавливаем NVIDIA PhysX" else "Mafia II"
+            title.text = if (kind == Kind.PHYSX) Lang.t("Устанавливаем NVIDIA PhysX", "Installing NVIDIA PhysX") else "Mafia II"
             title.gravity = Gravity.CENTER
             step.gravity = Gravity.CENTER
-            step.text = "Запуск"
+            step.text = Lang.t("Запуск", "Starting")
             bar.isIndeterminate = true
             bar.progressDrawable?.setTint(NEON)
             bar.indeterminateDrawable?.setTint(NEON)
@@ -203,8 +203,8 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             menu.isClickable = true
             val heading = text(20f, INK, bold = true).apply { text = "Empire Droid" }
             menu.addView(heading)
-            menu.addView(margins(button("Вернуться в игру", primary = true) { closeMenu() }, t = 14))
-            menu.addView(margins(button("Клавиатура") { closeMenu(); activity.overlayKeyboard() }, t = 8))
+            menu.addView(margins(button(Lang.t("Вернуться в игру", "Back to game"), primary = true) { closeMenu() }, t = 14))
+            menu.addView(margins(button(Lang.t("Клавиатура", "Keyboard")) { closeMenu(); activity.overlayKeyboard() }, t = 8))
             pauseButton.apply {
                 setPadding(dp(16f), dp(11f), dp(16f), dp(11f))
                 background = round(0x14FFFFFF, 10f, LINE)
@@ -212,14 +212,14 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
                 setOnClickListener { activity.overlayPause(); closeMenu() }
             }
             menu.addView(margins(pauseButton, t = 8))
-            menu.addView(margins(text(13f, MUTE).apply { text = "Управление" }, t = 16))
+            menu.addView(margins(text(13f, MUTE).apply { text = Lang.t("Управление", "Controls") }, t = 16))
             controlRow.orientation = LinearLayout.HORIZONTAL
             menu.addView(margins(controlRow, t = 6))
-            menu.addView(margins(text(13f, MUTE).apply { text = "Лимит кадров" }, t = 16))
+            menu.addView(margins(text(13f, MUTE).apply { text = Lang.t("Лимит кадров", "Frame limit") }, t = 16))
             fpsRow.orientation = LinearLayout.HORIZONTAL
             menu.addView(margins(fpsRow, t = 6))
-            menu.addView(margins(button("Сохранить отчёт") { saveReport() }, t = 16))
-            menu.addView(margins(button("Выйти из игры") { activity.overlayExit() }, t = 8))
+            menu.addView(margins(button(Lang.t("Сохранить отчёт", "Save report")) { saveReport() }, t = 16))
+            menu.addView(margins(button(Lang.t("Выйти из игры", "Quit game")) { activity.overlayExit() }, t = 8))
             val scroll = ScrollView(activity).apply { addView(menu); visibility = View.GONE; isClickable = true }
             root.addView(scroll, FrameLayout.LayoutParams(dp(320f), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END))
             menuView = scroll
@@ -242,10 +242,10 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         }
 
         private fun refreshMenu() {
-            pauseButton.text = if (SessionState.suspended) "Продолжить" else "Пауза"
+            pauseButton.text = if (SessionState.suspended) Lang.t("Продолжить", "Resume") else Lang.t("Пауза", "Pause")
             val active = EmpireControls.active(activity)
             val hidden = controlsMode == SessionPrefs.OSC_NEVER
-            segment(controlRow, listOf("Пешком" to (!hidden && active != EmpireControls.CAR), "За рулём" to (!hidden && active == EmpireControls.CAR), "Скрыть" to hidden)) { i ->
+            segment(controlRow, listOf(Lang.t("Пешком", "On foot") to (!hidden && active != EmpireControls.CAR), Lang.t("За рулём", "Driving") to (!hidden && active == EmpireControls.CAR), Lang.t("Скрыть", "Hide") to hidden)) { i ->
                 when (i) {
                     0 -> setControls(EmpireControls.FOOT)
                     1 -> setControls(EmpireControls.CAR)
@@ -281,7 +281,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             setControls(if (EmpireControls.active(activity) == EmpireControls.CAR) EmpireControls.FOOT else EmpireControls.CAR)
 
         private fun updateChip() {
-            chip.text = if (EmpireControls.active(activity) == EmpireControls.CAR) "За рулём  ⇄" else "Пешком  ⇄"
+            chip.text = if (EmpireControls.active(activity) == EmpireControls.CAR) Lang.t("За рулём", "Driving") + "  ⇄" else Lang.t("Пешком", "On foot") + "  ⇄"
             chip.visibility = if (controlsMode == SessionPrefs.OSC_NEVER) View.GONE else View.VISIBLE
         }
 
@@ -289,7 +289,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             Thread({
                 val path = runCatching { EmpireReport.write(activity).name }.getOrNull()
                 ui.post {
-                    Toast.makeText(activity, if (path != null) "Отчёт сохранён: Загрузки/$path" else "Не удалось сохранить отчёт", Toast.LENGTH_LONG).show()
+                    Toast.makeText(activity, if (path != null) Lang.t("Отчёт сохранён: Загрузки/$path", "Report saved: Downloads/$path") else Lang.t("Не удалось сохранить отчёт", "Could not save the report"), Toast.LENGTH_LONG).show()
                 }
             }, "empire-report").start()
         }
@@ -318,10 +318,10 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
                     chips.visibility = View.GONE
                     closeMenu()
                     bar.visibility = View.GONE
-                    title.text = if (kind == Kind.PHYSX) "Установка PhysX завершилась с ошибкой" else "Игра закрылась"
+                    title.text = if (kind == Kind.PHYSX) Lang.t("Установка PhysX завершилась с ошибкой", "PhysX installation failed") else Lang.t("Игра закрылась", "The game closed")
                     step.text = listOfNotNull(snap?.step?.takeIf { it.isNotBlank() },
-                        if (sawFrame) null else "Картинка так и не появилась. При следующем запуске лаунчер попробует другой режим.").joinToString("\n\n")
-                    showActions("Выйти" to { activity.finish() }, "Сохранить отчёт" to { saveReport() })
+                        if (sawFrame) null else Lang.t("Картинка так и не появилась. При следующем запуске лаунчер попробует другой режим.", "No picture appeared. The launcher will try another mode next time.")).joinToString("\n\n")
+                    showActions(Lang.t("Выйти", "Exit") to { activity.finish() }, Lang.t("Сохранить отчёт", "Save report") to { saveReport() })
                 }
                 return
             }
@@ -335,10 +335,10 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             }
             if (kind == Kind.GAME && !watchdogShown && System.currentTimeMillis() - startedAt > WATCHDOG_MS) {
                 watchdogShown = true
-                step.text = "Игра долго не выводит картинку. Можно подождать ещё или выйти — тогда при следующем запуске лаунчер попробует другой драйвер или режим процессора."
-                showActions("Выйти" to { activity.overlayExit() }, "Ждать" to { actions.removeAllViews() }, "Сохранить отчёт" to { saveReport() })
+                step.text = Lang.t("Игра долго не выводит картинку. Можно подождать ещё или выйти — тогда при следующем запуске лаунчер попробует другой драйвер или режим процессора.", "The game is taking long to show a picture. Wait a bit more, or exit and the launcher will try another driver or CPU mode next time.")
+                showActions(Lang.t("Выйти", "Exit") to { activity.overlayExit() }, Lang.t("Ждать", "Wait") to { actions.removeAllViews() }, Lang.t("Сохранить отчёт", "Save report") to { saveReport() })
             } else if (!watchdogShown && actions.childCount == 0) {
-                showActions("Отмена" to { activity.overlayExit() })
+                showActions(Lang.t("Отмена", "Cancel") to { activity.overlayExit() })
             }
         }
     }

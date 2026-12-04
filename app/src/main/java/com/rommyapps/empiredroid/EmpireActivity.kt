@@ -46,6 +46,7 @@ class EmpireActivity : Activity() {
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Lang.load(this)
         EmpireSession.install(application)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (Build.VERSION.SDK_INT >= 28)
@@ -128,6 +129,7 @@ class EmpireActivity : Activity() {
         val o = JSONObject()
         try {
             o.put("device", hardware().toJson())
+            o.put("lang", EmpirePrefs.of(this).getString(EmpirePrefs.LANG, null) ?: JSONObject.NULL)
             o.put("files", filesAccess())
             o.put("engine", EmpireEngine.ready(this))
             o.put("game", prefs.getString(EmpirePrefs.GAME, null)?.let(::JSONObject) ?: JSONObject.NULL)
@@ -164,8 +166,10 @@ class EmpireActivity : Activity() {
         if (prefs.getBoolean(EmpirePrefs.PENDING_PHYSX, false)) {
             prefs.edit().putBoolean(EmpirePrefs.PENDING_PHYSX, false).apply()
             if (EmpireEngine.physxInstalled(this)) ui.post { play() }
-            else emitText("gameError", "PhysX не установился из файла ${EmpireEngine.findPhysxInstaller(gameRoot())?.name ?: "установщика"}. " +
-                "Нужен установщик «NVIDIA PhysX System Software» версии 9.x. Сохраните отчёт, если не получается.")
+            else emitText("gameError", Lang.t("PhysX не установился из файла ${EmpireEngine.findPhysxInstaller(gameRoot())?.name ?: "установщика"}. " +
+                "Нужен установщик «NVIDIA PhysX System Software» версии 9.x. Сохраните отчёт, если не получается.",
+                "PhysX did not install from ${EmpireEngine.findPhysxInstaller(gameRoot())?.name ?: "the installer"}. " +
+                "You need the NVIDIA PhysX System Software 9.x installer. Save a report if it keeps failing."))
             return
         }
         if (prefs.getBoolean(EmpirePrefs.LAUNCH_STARTED, false)) {
@@ -174,8 +178,11 @@ class EmpireActivity : Activity() {
             if (!ok) {
                 val note = EmpireFallback.stepBack(this, hardware())
                 val steamHint = if (gameJson()?.optBoolean("steam") == true && EmpirePrefs.settings(this).optInt("steam", 0) == 0)
-                    " Если у вас версия из Steam, включите «Запуск через Steam» в настройках, раздел «Совместимость»." else ""
-                emitText("gameError", "Игра не вывела картинку. " + (note ?: "Все запасные режимы уже испробованы — сохраните отчёт и пришлите его нам.") + steamHint)
+                    Lang.t(" Если у вас версия из Steam, включите «Запуск через Steam» в настройках, раздел «Совместимость».",
+                        " If you have the Steam version, turn on Launch through Steam in Settings, Compatibility.") else ""
+                emitText("gameError", Lang.t("Игра не вывела картинку. ", "The game showed no picture. ") + (note ?: Lang.t(
+                    "Все запасные режимы уже испробованы — сохраните отчёт и пришлите его нам.",
+                    "Every fallback mode has been tried. Save a report and send it to us.")) + steamHint)
             }
         }
     }
@@ -191,7 +198,8 @@ class EmpireActivity : Activity() {
         if (resultCode != RESULT_OK || uri == null) { emit("game", null); return }
         val dir = treeToFile(uri)
         if (dir == null) {
-            emitText("gameError", "Эту папку нельзя открыть напрямую. Положите игру во внутреннюю память и выберите её снова.")
+            emitText("gameError", Lang.t("Эту папку нельзя открыть напрямую. Положите игру во внутреннюю память и выберите её снова.",
+                "This folder cannot be opened directly. Put the game in internal storage and pick it again."))
             return
         }
         verifyAsync(dir)
@@ -237,13 +245,13 @@ class EmpireActivity : Activity() {
                     if (pct >= 0) last = (pct * 9 / 10).coerceIn(0, 90)
                     emit("install", JSONObject().put("p", last).put("s", stage))
                 }
-            }.getOrElse { it.message ?: "Ошибка установки" }
+            }.getOrElse { it.message ?: Lang.t("Ошибка установки", "Installation failed") }
             if (error != null) {
                 busy = false
                 emitText("installError", error)
                 return@execute
             }
-            emit("install", JSONObject().put("p", 92).put("s", "Подбираем драйвер видеочипа"))
+            emit("install", JSONObject().put("p", 92).put("s", Lang.t("Подбираем драйвер видеочипа", "Choosing the graphics driver")))
             ui.post {
                 EmpireDrivers.apply(this, hardware(), EmpirePrefs.settings(this).optInt("driver", 0),
                     { emit("install", JSONObject().put("p", 95).put("s", it)) }) { status ->
@@ -251,7 +259,7 @@ class EmpireActivity : Activity() {
                     worker.execute {
                         EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect())
                         busy = false
-                        emit("install", JSONObject().put("p", 100).put("s", status.ifEmpty { "Готово" }))
+                        emit("install", JSONObject().put("p", 100).put("s", status.ifEmpty { Lang.t("Готово", "Done") }))
                         emit("installed", stateJson())
                     }
                 }
@@ -273,7 +281,7 @@ class EmpireActivity : Activity() {
                     launch(JSONObject(gameJson), settings)
                 } catch (e: Exception) {
                     Log.e(TAG, "play", e)
-                    emitText("gameError", "Ошибка запуска: ${e.message}")
+                    emitText("gameError", Lang.t("Ошибка запуска: ", "Launch error: ") + e.message)
                 } finally {
                     busy = false
                 }
@@ -285,12 +293,12 @@ class EmpireActivity : Activity() {
         val root = File(game.getString("root"))
         val exe = EmpireEngine.exeOf(root)
         if (exe == null || !exe.isFile) {
-            emitText("gameError", "Папка с игрой больше не найдена. Выберите её заново.")
+            emitText("gameError", Lang.t("Папка с игрой больше не найдена. Выберите её заново.", "The game folder is gone. Pick it again."))
             return
         }
         val target = EmpireEngine.target(this, exe, settings.optInt("steam", 0) == 1)
         if (target == null) {
-            emitText("gameError", "Папка с игрой лежит там, куда среда запуска не дотягивается. Перенесите игру во внутреннюю память.")
+            emitText("gameError", Lang.t("Папка с игрой лежит там, куда среда запуска не дотягивается. Перенесите игру во внутреннюю память.", "The game folder is somewhere the game environment cannot reach. Move the game to internal storage."))
             return
         }
         val (w, h) = screenSize()
@@ -299,13 +307,16 @@ class EmpireActivity : Activity() {
         if (!EmpireEngine.physxInstalled(this, target.scope)) {
             val installer = EmpireEngine.findPhysxInstaller(root)
             if (installer == null) {
-                emitText("gameError", "Для Mafia II нужен NVIDIA PhysX. Положите установщик «PhysX System Software» (.exe) из своей копии игры " +
-                    "или с сайта NVIDIA в папку игры или в «Загрузки», затем снова нажмите «Играть».")
+                emitText("gameError", Lang.t("Для Mafia II нужен NVIDIA PhysX. Положите установщик «PhysX System Software» (.exe) из своей копии игры " +
+                    "или с сайта NVIDIA в папку игры или в «Загрузки», затем снова нажмите «Играть».",
+                    "Mafia II needs NVIDIA PhysX. Put the PhysX System Software installer (.exe) from your copy of the game " +
+                    "or from NVIDIA's site into the game folder or Downloads, then tap Play again."))
                 return
             }
             val intent = EmpireEngine.physxIntent(this, target.scope, installer)
             if (intent == null) {
-                emitText("gameError", "Установщик PhysX лежит в папке, которую среда запуска не видит. Перенесите его в папку игры.")
+                emitText("gameError", Lang.t("Установщик PhysX лежит в папке, которую среда запуска не видит. Перенесите его в папку игры.",
+                    "The PhysX installer is in a folder the game environment cannot see. Move it into the game folder."))
                 return
             }
             prefs.edit().putBoolean(EmpirePrefs.PENDING_PHYSX, true).apply()
@@ -315,7 +326,7 @@ class EmpireActivity : Activity() {
         }
         val intent = EmpireEngine.gameIntent(this, target, exe)
         if (intent == null) {
-            emitText("gameError", "Папка с игрой лежит там, куда среда запуска не дотягивается. Перенесите игру во внутреннюю память.")
+            emitText("gameError", Lang.t("Папка с игрой лежит там, куда среда запуска не дотягивается. Перенесите игру во внутреннюю память.", "The game folder is somewhere the game environment cannot reach. Move the game to internal storage."))
             return
         }
         prefs.edit().putLong(EmpirePrefs.LAST_PLAY, System.currentTimeMillis())
@@ -385,8 +396,10 @@ class EmpireActivity : Activity() {
 
         @JavascriptInterface fun phantomApply() = worker.execute {
             val error = runCatching { WirelessAdbFix.setUsingSavedPairing(this@EmpireActivity, false) }.exceptionOrNull()
-            if (error != null) emitText("gameError", "Не получилось: ${error.localizedMessage ?: "отладка по Wi-Fi недоступна"}. " +
-                "Включите «Отладку по Wi-Fi», выполните сопряжение через уведомление и попробуйте снова.")
+            if (error != null) emitText("gameError", Lang.t("Не получилось: ${error.localizedMessage ?: "отладка по Wi-Fi недоступна"}. " +
+                "Включите «Отладку по Wi-Fi», выполните сопряжение через уведомление и попробуйте снова.",
+                "That did not work: ${error.localizedMessage ?: "wireless debugging is unavailable"}. " +
+                "Turn on Wireless debugging, pair through the notification and try again."))
             emit("resume", stateJson())
         }
 
@@ -395,6 +408,8 @@ class EmpireActivity : Activity() {
         }
 
         @JavascriptInterface fun exit() = ui.post { finish() }
+
+        @JavascriptInterface fun setLang(lang: String) = Lang.set(this@EmpireActivity, lang)
     }
 
     companion object {
