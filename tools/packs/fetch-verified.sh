@@ -19,8 +19,12 @@ if [ -f "$kept" ] && verify "$kept"; then
 else
     part=$(mktemp "$cache/$expected.part.XXXXXX")
     trap 'rm -f "$part"' EXIT
-    curl -fsSL --retry 4 --retry-all-errors --connect-timeout 15 --max-time 180 --retry-max-time 240 \
-        -o "$part" "$url"
+    get() { curl -fsSL --retry 4 --retry-all-errors --retry-delay 10 --connect-timeout 15 --max-time 180 --retry-max-time 240 -o "$part" "$1"; }
+    # Maven Central rate-limits shared CI addresses (HTTP 429); Google hosts a mirror of it.
+    case "$url" in
+        https://repo1.maven.org/maven2/*) get "$url" || get "https://maven-central.storage-download.googleapis.com/maven2/${url#https://repo1.maven.org/maven2/}" ;;
+        *) get "$url" ;;
+    esac
     verify "$part" || { echo "Checksum mismatch for $url" >&2; exit 1; }
     if [ -d "$kept" ]; then
         rm -rf -- "$kept"
