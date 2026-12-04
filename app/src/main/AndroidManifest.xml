@@ -83,19 +83,6 @@
         <meta-data android:name="android.game_mode_config" android:resource="@xml/game_mode_config" />
         <service android:name=".glasses.LumaRgbCaptureService" android:exported="false"
             android:process=":rgb_diagnostic" />
-        <service android:name=".wallpaper.SteamWallService"
-            android:label="@string/steam_wall_label"
-            android:permission="android.permission.BIND_WALLPAPER"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.service.wallpaper.WallpaperService" />
-            </intent-filter>
-            <meta-data android:name="android.service.wallpaper" android:resource="@xml/steam_wall_wallpaper" />
-        </service>
-        <activity android:name=".wallpaper.WallpaperSettingsActivity"
-            android:label="@string/steam_wall_label"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar"
-            android:exported="true" />
         <service android:name=".input.ShortcutsRelay" android:exported="true">
             <intent-filter>
                 <action android:name="com.droiddeck.shortcuts.RELAY" />
@@ -112,6 +99,20 @@
                 <action android:name="com.droiddeck.launcher.XR" />
                 <category android:name="com.oculus.intent.category.VR" />
                 <category android:name="org.khronos.openxr.intent.category.IMMERSIVE_HMD" />
+            </intent-filter>
+        </activity>
+
+
+        <activity
+            android:name="com.rommyapps.empiredroid.EmpireActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="sensorLandscape"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
 
@@ -167,11 +168,7 @@
             android:targetActivity=".FrontEndActivity"
             android:icon="@mipmap/ic_launcher"
             android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.CAR_LAUNCHER" />
-            </intent-filter>
+
         </activity-alias>
 
         <activity-alias
@@ -180,11 +177,7 @@
             android:icon="@mipmap/ic_launcher_light"
             android:enabled="false"
             android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-                <category android:name="android.intent.category.CAR_LAUNCHER" />
-            </intent-filter>
+
         </activity-alias>
 
         <activity
