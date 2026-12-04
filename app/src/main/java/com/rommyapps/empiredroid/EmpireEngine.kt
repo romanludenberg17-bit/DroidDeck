@@ -31,6 +31,7 @@ object EmpireEngine {
     val FPS = intArrayOf(30, 45, 60, 80, 90, 0)
     val RES_HEIGHT = intArrayOf(540, 720, 900, 1080)
     private val CPU_PRESETS = arrayOf("COMPATIBILITY", "INTERMEDIATE", "EXTREME_TSO")
+    const val STEAM_APP_ID = "50130"
     const val LOG_GUEST = "/root/.cache/empire-droid"
     private const val NEED_MB = 4500L
 
@@ -91,6 +92,7 @@ object EmpireEngine {
             "DXVK_LOG_LEVEL" to "info",
             "PROTON_LOG" to "1",
             "PROTON_LOG_DIR" to LOG_GUEST,
+            "WINEDEBUG" to "+timestamp,+pid,+tid,+loaddll,+debugstr,err+all,warn+seh,fixme-all",
             "PROTON_USE_WINED3D" to null,
             "WINE_LARGE_ADDRESS_AWARE" to "1",
         )
@@ -104,6 +106,13 @@ object EmpireEngine {
     fun exeOf(root: File): File? {
         val pc = GameLocator.findChild(root, "pc") ?: return null
         return GameLocator.findChild(pc, GameLocator.EXE)
+    }
+
+    /** Without steam_appid.txt next to steam_api.dll, SteamAPI_RestartAppIfNecessary quits the Steam edition silently. */
+    fun ensureSteamAppId(pc: File?) {
+        pc ?: return
+        if (GameLocator.findChild(pc, "steam_api.dll") == null || GameLocator.findChild(pc, "steam_appid.txt") != null) return
+        runCatching { File(pc, "steam_appid.txt").writeText(STEAM_APP_ID) }
     }
 
     fun physxInstalled(context: Context): Boolean {

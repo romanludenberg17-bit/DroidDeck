@@ -49,8 +49,8 @@ object EmpireControls {
         "left" to "Влево", "right" to "Вправо",
     )
 
-    private const val DEF_FOOT = """[{"id":"fire","x":87,"y":71,"s":21},{"id":"aim","x":73.5,"y":84,"s":14},{"id":"cover","x":85,"y":40,"s":13},{"id":"jump","x":74.5,"y":56,"s":13},{"id":"act","x":63,"y":46,"s":12},{"id":"melee","x":62,"y":74,"s":12},{"id":"reload","x":95,"y":40,"s":11},{"id":"wheel","x":92,"y":17,"s":11},{"id":"run","x":9,"y":40,"s":13},{"id":"map","x":4.5,"y":10,"s":9},{"id":"pause","x":10.5,"y":10,"s":9},{"id":"crouch","x":20,"y":40,"s":12}]"""
-    private const val DEF_CAR = """[{"id":"gas","x":87,"y":71,"s":21},{"id":"brake","x":73.5,"y":84,"s":15},{"id":"hand","x":74.5,"y":56,"s":13},{"id":"horn","x":85,"y":40,"s":12},{"id":"exit","x":63,"y":46,"s":12},{"id":"limit","x":95,"y":40,"s":10.5},{"id":"lights","x":92,"y":17,"s":10.5},{"id":"radio","x":62,"y":74,"s":11},{"id":"map","x":4.5,"y":10,"s":9},{"id":"pause","x":10.5,"y":10,"s":9},{"id":"left","x":9,"y":74,"s":20,"steer":1},{"id":"right","x":24,"y":74,"s":20,"steer":1}]"""
+    internal const val DEF_FOOT = """[{"id":"fire","x":87,"y":71,"s":21},{"id":"aim","x":73.5,"y":84,"s":14},{"id":"cover","x":85,"y":40,"s":13},{"id":"jump","x":74.5,"y":56,"s":13},{"id":"act","x":63,"y":46,"s":12},{"id":"melee","x":62,"y":74,"s":12},{"id":"reload","x":95,"y":40,"s":11},{"id":"wheel","x":92,"y":17,"s":11},{"id":"run","x":9,"y":40,"s":13},{"id":"map","x":4.5,"y":10,"s":9},{"id":"pause","x":10.5,"y":10,"s":9},{"id":"crouch","x":20,"y":40,"s":12}]"""
+    internal const val DEF_CAR = """[{"id":"gas","x":87,"y":71,"s":21},{"id":"brake","x":73.5,"y":84,"s":15},{"id":"hand","x":74.5,"y":56,"s":13},{"id":"horn","x":85,"y":40,"s":12},{"id":"exit","x":63,"y":46,"s":12},{"id":"limit","x":95,"y":40,"s":10.5},{"id":"lights","x":92,"y":17,"s":10.5},{"id":"radio","x":62,"y":74,"s":11},{"id":"map","x":4.5,"y":10,"s":9},{"id":"pause","x":10.5,"y":10,"s":9},{"id":"left","x":9,"y":74,"s":20,"steer":1},{"id":"right","x":24,"y":74,"s":20,"steer":1}]"""
 
     /** Rebuilds both profiles from the saved editor layout and selects [active] for games. */
     fun prepare(context: Context, layoutJson: String?, aspect: Float, active: String = FOOT) {
@@ -59,13 +59,15 @@ object EmpireControls {
         val steer = saved.optString("steer", "stick")
         val foot = (if (fresh) null else saved.optJSONArray("foot"))?.takeIf { it.length() > 0 } ?: JSONArray(DEF_FOOT)
         val car = (if (fresh) null else saved.optJSONArray("car"))?.takeIf { it.length() > 0 } ?: JSONArray(DEF_CAR)
-        runCatching {
-            InputLibraries.update(context) { library ->
-                var lib = install(library, FOOT, "Mafia II · Пешком", foot, true, aspect)
-                lib = install(lib, CAR, "Mafia II · За рулём", car, steer != "btn", aspect)
-                lib.selectProfile(false, active)
-            }
-        }.onFailure { Log.w("EmpireControls", "prepare", it) }
+        runCatching { build(context, foot, car, steer, aspect, active) }.onFailure { Log.w("EmpireControls", "prepare", it) }
+    }
+
+    internal fun build(context: Context, foot: JSONArray, car: JSONArray, steer: String, aspect: Float, active: String) {
+        InputLibraries.update(context) { library ->
+            var lib = install(library, FOOT, "Mafia II · Пешком", foot, true, aspect)
+            lib = install(lib, CAR, "Mafia II · За рулём", car, steer != "btn", aspect)
+            lib.selectProfile(false, active)
+        }
     }
 
     fun select(context: Context, id: String) {
@@ -81,13 +83,13 @@ object EmpireControls {
         val elements = ArrayList<InputSurfaceElement>()
         val actions = LinkedHashMap<String, InputAction>()
         val k = if (aspect > 0f) 1f / aspect else 9f / 20f
-        elements += InputSurfaceElement(InputControl.RIGHT_PAD, .30f, .18f, .40f, .52f, id = "empire:look",
-            kind = InputElementKind.TRACKPAD, name = "Камера", opacity = .01f, showLabel = false)
+        elements += InputSurfaceElement(InputControl.LEFT_PAD, .30f, .18f, .40f, .52f, id = "empire:look",
+            kind = InputElementKind.TRACKPAD, name = "Камера", opacity = .01f, showLabel = false).bounded()
         actions["empire:look"] = InputAction.Pointer(900f)
         if (stick) {
             val size = .34f
             elements += InputSurfaceElement(InputControl.LS, .15f - size * k / 2, .71f - size / 2, size * k, size,
-                id = "empire:move", name = "Движение", buttonShape = InputButtonShape.CIRCLE, showLabel = false)
+                id = "empire:move", name = "Движение", buttonShape = InputButtonShape.CIRCLE, showLabel = false).bounded()
             actions["empire:move"] = InputAction.Directions(W, D, S, A)
         }
         for (i in 0 until buttons.length()) {

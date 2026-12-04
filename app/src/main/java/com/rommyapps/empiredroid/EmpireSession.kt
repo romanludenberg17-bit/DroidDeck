@@ -311,7 +311,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
                 }
             }
             val snap = activity.overlayLoading()
-            if (snap != null && snap.ended) {
+            if (snap?.ended == true || sawFrame && !SessionState.running) {
                 if (!endedShown) {
                     endedShown = true
                     loading.visibility = View.VISIBLE
@@ -319,7 +319,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
                     closeMenu()
                     bar.visibility = View.GONE
                     title.text = if (kind == Kind.PHYSX) "Установка PhysX завершилась с ошибкой" else "Игра закрылась"
-                    step.text = listOfNotNull(snap.step.takeIf { it.isNotBlank() },
+                    step.text = listOfNotNull(snap?.step?.takeIf { it.isNotBlank() },
                         if (sawFrame) null else "Картинка так и не появилась. При следующем запуске лаунчер попробует другой режим.").joinToString("\n\n")
                     showActions("Выйти" to { activity.finish() }, "Сохранить отчёт" to { saveReport() })
                 }

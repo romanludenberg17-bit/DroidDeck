@@ -284,6 +284,7 @@ class EmpireActivity : Activity() {
             emitText("gameError", "Папка с игрой больше не найдена. Выберите её заново.")
             return
         }
+        EmpireEngine.ensureSteamAppId(exe.parentFile)
         val (w, h) = screenSize()
         EmpireEngine.applySettings(this, settings, w, h)
         EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect())
