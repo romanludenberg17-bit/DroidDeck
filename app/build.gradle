@@ -232,6 +232,8 @@ android {
             }
             maxHeapSize = '2g'
             maxParallelForks = 2
+            // Maven Central rate-limits shared CI addresses (HTTP 429); Google hosts a mirror of it.
+            systemProperty 'robolectric.dependency.repo.url', 'https://maven-central.storage-download.googleapis.com/maven2'
             def logTarget = providers.systemProperty('robolectric.logging').orNull
             if (logTarget != null) systemProperty 'robolectric.logging', logTarget
         }
