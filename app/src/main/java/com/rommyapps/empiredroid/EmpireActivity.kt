@@ -284,18 +284,22 @@ class EmpireActivity : Activity() {
             emitText("gameError", "Папка с игрой больше не найдена. Выберите её заново.")
             return
         }
-        EmpireEngine.ensureSteamAppId(exe.parentFile)
+        val target = EmpireEngine.target(this, exe)
+        if (target == null) {
+            emitText("gameError", "Папка с игрой лежит там, куда среда запуска не дотягивается. Перенесите игру во внутреннюю память.")
+            return
+        }
         val (w, h) = screenSize()
-        EmpireEngine.applySettings(this, settings, w, h)
+        EmpireEngine.applySettings(this, target, settings, w, h)
         EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect())
-        if (!EmpireEngine.physxInstalled(this)) {
+        if (!EmpireEngine.physxInstalled(this, target.scope)) {
             val installer = EmpireEngine.findPhysxInstaller(root)
             if (installer == null) {
                 emitText("gameError", "Для Mafia II нужен NVIDIA PhysX. Положите установщик «PhysX System Software» (.exe) из своей копии игры " +
                     "или с сайта NVIDIA в папку игры или в «Загрузки», затем снова нажмите «Играть».")
                 return
             }
-            val intent = EmpireEngine.physxIntent(this, installer)
+            val intent = EmpireEngine.physxIntent(this, target.scope, installer)
             if (intent == null) {
                 emitText("gameError", "Установщик PhysX лежит в папке, которую среда запуска не видит. Перенесите его в папку игры.")
                 return
@@ -305,7 +309,7 @@ class EmpireActivity : Activity() {
             ui.post { startActivity(intent); overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out) }
             return
         }
-        val intent = EmpireEngine.gameIntent(this, exe)
+        val intent = EmpireEngine.gameIntent(this, target, exe)
         if (intent == null) {
             emitText("gameError", "Папка с игрой лежит там, куда среда запуска не дотягивается. Перенесите игру во внутреннюю память.")
             return
