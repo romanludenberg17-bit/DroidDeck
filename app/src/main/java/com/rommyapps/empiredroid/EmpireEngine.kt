@@ -184,7 +184,7 @@ object EmpireEngine {
         if (target.steam) return Intent(context, SessionActivity::class.java)
             .putExtra(SessionActivity.EXTRA_RETURN_HOME, false)
             .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_STEAM)
-            .putExtra(SessionService.EXTRA_STEAM_URL, GameLaunchLink.steamUrl(target.gameId.toString()))
+            .putExtra(SessionService.EXTRA_STEAM_URL, GameLaunchLink.steamUrl(java.lang.Long.toUnsignedString(target.gameId)))
         val guestExe = guestPath(context, exe) ?: return null
         val guestDir = guestExe.substringBeforeLast('/')
         return sessionIntent(context, target.scope, listOf("--app", target.scope, "--dir", guestDir, "--", guestExe))
