@@ -727,6 +727,21 @@ jobs:
           grep -qi "CN=Android, OU=Android, O=Android" /tmp/sig.txt \
             || { echo "::error::apk is not signed with the AOSP testkey"; exit 1; }
 
+      - name: Name the Empire Droid APK
+        run: |
+          set -euo pipefail
+          mkdir -p empire-out
+          cp "$(find app/build/outputs/apk/release -name '*.apk' | head -1)" empire-out/EmpireDroid.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: empire-droid-apk
+          path: empire-out/EmpireDroid.apk
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+          overwrite: true
+
       - uses: actions/upload-artifact@v4
         id: apk-upload
         with:

@@ -1,0 +1,395 @@
+package com.rommyapps.empiredroid
+
+import android.annotation.SuppressLint
+import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.Color
+import android.net.Uri
+import android.os.BatteryManager
+import android.os.Build
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.DocumentsContract
+import android.provider.Settings
+import android.util.Log
+import android.view.WindowInsets
+import android.view.WindowInsetsController
+import android.view.WindowManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import com.droiddeck.launcher.core.PhantomProcessLimit
+import com.droiddeck.launcher.core.WirelessAdbFix
+import com.droiddeck.launcher.core.WirelessAdbPairingService
+import com.droiddeck.launcher.session.SessionState
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+
+/** The launcher's only screen: a WebView with the launcher page and a bridge to DroidDeck's engine. */
+class EmpireActivity : Activity() {
+    private lateinit var web: WebView
+    private val ui = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    @Volatile private var hw: HardwareProfile? = null
+    @Volatile private var busy = false
+    private val prefs get() = EmpirePrefs.of(this)
+
+    @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        EmpireSession.install(application)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (Build.VERSION.SDK_INT >= 28)
+            window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        web = WebView(this)
+        web.setBackgroundColor(Color.parseColor("#0a1216"))
+        setContentView(web)
+        hideSystemBars()
+        with(web.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            allowFileAccess = false
+            mediaPlaybackRequiresUserGesture = true
+            textZoom = 100
+        }
+        web.webChromeClient = WebChromeClient()
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url.toString()
+                if (url.startsWith("file:///android_asset/")) return false
+                openExternal(url)
+                return true
+            }
+        }
+        web.addJavascriptInterface(Bridge(), "Native")
+        web.loadUrl("file:///android_asset/empire/index.html")
+        worker.execute { hw = HardwareProfile(this) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemBars()
+        worker.execute {
+            afterSession()
+            emit("resume", stateJson())
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        web.evaluateJavascript("window.onNativeBack&&window.onNativeBack()") { v ->
+            @Suppress("DEPRECATION")
+            if (v != "true") super.onBackPressed()
+        }
+    }
+
+    private fun hideSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.let {
+                it.hide(WindowInsets.Type.systemBars())
+                it.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (android.view.View.SYSTEM_UI_FLAG_FULLSCREEN or android.view.View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or android.view.View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or android.view.View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or android.view.View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+        }
+    }
+
+    private fun emit(name: String, data: Any?) {
+        val payload = data?.toString() ?: "null"
+        val js = "window.onNative&&window.onNative(" + JSONObject.quote(name) + "," + payload + ")"
+        ui.post { if (!isDestroyed) web.evaluateJavascript(js, null) }
+    }
+
+    private fun emitText(name: String, text: String) = emit(name, JSONObject.quote(text))
+
+    private fun openExternal(url: String) {
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+
+    private fun hardware(): HardwareProfile = hw ?: HardwareProfile(this).also { hw = it }
+
+    private fun filesAccess(): Boolean =
+        if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else checkSelfPermission(android.Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+    private fun stateJson(): JSONObject {
+        val o = JSONObject()
+        try {
+            o.put("device", hardware().toJson())
+            o.put("files", filesAccess())
+            o.put("engine", EmpireEngine.ready(this))
+            o.put("game", prefs.getString(EmpirePrefs.GAME, null)?.let(::JSONObject) ?: JSONObject.NULL)
+            o.put("settings", prefs.getString(EmpirePrefs.SETTINGS, null)?.let(::JSONObject) ?: JSONObject.NULL)
+            o.put("layout", prefs.getString(EmpirePrefs.LAYOUT, null)?.let(::JSONObject) ?: JSONObject.NULL)
+            o.put("lastPlay", prefs.getLong(EmpirePrefs.LAST_PLAY, 0))
+            o.put("batteryOpt", getSystemService(PowerManager::class.java)?.isIgnoringBatteryOptimizations(packageName) == false)
+            val status = PhantomProcessLimit.read(this)
+            o.put("phantom", JSONObject()
+                .put("blocks", PhantomProcessLimit.blocksSteam(status))
+                .put("title", PhantomProcessLimit.title(this, status))
+                .put("text", PhantomProcessLimit.gateInstructions(this, status))
+                .put("toggle", PhantomProcessLimit.hasDeveloperToggle())
+                .put("adb", PhantomProcessLimit.adbCommand()))
+            registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let { b ->
+                val lvl = b.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+                val sc = b.getIntExtra(BatteryManager.EXTRA_SCALE, 100)
+                o.put("battery", if (lvl >= 0) Math.round(lvl * 100f / sc) else -1)
+                o.put("temp", Math.round(b.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0) / 10f))
+                o.put("charging", b.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
+            }
+            o.put("version", packageManager.getPackageInfo(packageName, 0).versionName)
+        } catch (e: Exception) {
+            Log.w(TAG, "state", e)
+        }
+        return o
+    }
+
+    /** Runs on the worker when the launcher comes back: chains PhysX into the game, or steps back after a failed start. */
+    private fun afterSession() {
+        if (SessionState.running) return
+        if (prefs.getBoolean(EmpirePrefs.PENDING_PHYSX, false)) {
+            prefs.edit().putBoolean(EmpirePrefs.PENDING_PHYSX, false).apply()
+            if (EmpireEngine.physxInstalled(this)) ui.post { play() }
+            else emitText("gameError", "PhysX не установился из файла ${EmpireEngine.findPhysxInstaller(gameRoot())?.name ?: "установщика"}. " +
+                "Нужен установщик «NVIDIA PhysX System Software» версии 9.x. Сохраните отчёт, если не получается.")
+            return
+        }
+        if (prefs.getBoolean(EmpirePrefs.LAUNCH_STARTED, false)) {
+            val ok = prefs.getBoolean(EmpirePrefs.LAUNCH_OK, false)
+            prefs.edit().putBoolean(EmpirePrefs.LAUNCH_STARTED, false).apply()
+            if (!ok) {
+                val note = EmpireFallback.stepBack(this, hardware())
+                emitText("gameError", "Игра не вывела картинку. " + (note ?: "Все запасные режимы уже испробованы — сохраните отчёт и пришлите его нам."))
+            }
+        }
+    }
+
+    private fun gameRoot(): File? = EmpireEngine.gameRoot(prefs.getString(EmpirePrefs.GAME, null)?.let(::JSONObject))
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_TREE) return
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) { emit("game", null); return }
+        val dir = treeToFile(uri)
+        if (dir == null) {
+            emitText("gameError", "Эту папку нельзя открыть напрямую. Положите игру во внутреннюю память и выберите её снова.")
+            return
+        }
+        verifyAsync(dir)
+    }
+
+    private fun treeToFile(tree: Uri): File? = runCatching {
+        val id = DocumentsContract.getTreeDocumentId(tree)
+        val colon = id.indexOf(':')
+        if (colon < 0) return null
+        val vol = id.substring(0, colon)
+        val rel = id.substring(colon + 1)
+        val base = if (vol.equals("primary", true)) Environment.getExternalStorageDirectory().absolutePath else "/storage/$vol"
+        if (rel.isEmpty()) File(base) else File(base, rel)
+    }.getOrNull()
+
+    private fun verifyAsync(dir: File) {
+        worker.execute {
+            emit("verifying", null)
+            val res = GameLocator.verify(dir, true)
+            if (res.optBoolean("ok") || res.has("root")) prefs.edit().putString(EmpirePrefs.GAME, res.toString()).apply()
+            emit("game", res)
+        }
+    }
+
+    private fun screenAspect(): Float {
+        val m = resources.displayMetrics
+        return maxOf(m.widthPixels, m.heightPixels).toFloat() / minOf(m.widthPixels, m.heightPixels).coerceAtLeast(1)
+    }
+
+    private fun screenSize(): Pair<Int, Int> {
+        val m = if (Build.VERSION.SDK_INT >= 30) windowManager.maximumWindowMetrics.bounds.let { it.width() to it.height() }
+        else resources.displayMetrics.let { it.widthPixels to it.heightPixels }
+        return m
+    }
+
+    private fun installEngine() {
+        if (busy) return
+        busy = true
+        worker.execute {
+            var last = 0
+            val error = runCatching {
+                EmpireEngine.installBase(this) { stage, pct ->
+                    if (pct >= 0) last = (pct * 9 / 10).coerceIn(0, 90)
+                    emit("install", JSONObject().put("p", last).put("s", stage))
+                }
+            }.getOrElse { it.message ?: "Ошибка установки" }
+            if (error != null) {
+                busy = false
+                emitText("installError", error)
+                return@execute
+            }
+            emit("install", JSONObject().put("p", 92).put("s", "Подбираем драйвер видеочипа"))
+            ui.post {
+                EmpireDrivers.apply(this, hardware(), EmpirePrefs.settings(this).optInt("driver", 0),
+                    { emit("install", JSONObject().put("p", 95).put("s", it)) }) { status ->
+                    prefs.edit().putString(EmpirePrefs.DRIVER_APPLIED, EmpirePrefs.settings(this).optInt("driver", 0).toString()).apply()
+                    worker.execute {
+                        EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect())
+                        busy = false
+                        emit("install", JSONObject().put("p", 100).put("s", status.ifEmpty { "Готово" }))
+                        emit("installed", stateJson())
+                    }
+                }
+            }
+        }
+    }
+
+    private fun play() {
+        if (busy) return
+        val gameJson = prefs.getString(EmpirePrefs.GAME, null)
+        if (gameJson == null || !EmpireEngine.ready(this)) { emit("needSetup", null); return }
+        if (PhantomProcessLimit.blocksSteam(PhantomProcessLimit.read(this))) { emit("needSetup", null); return }
+        busy = true
+        emit("preparing", null)
+        val settings = EmpirePrefs.settings(this)
+        EmpireDrivers.apply(this, hardware(), settings.optInt("driver", 0), { emitText("progress", it) }) { _ ->
+            worker.execute {
+                try {
+                    launch(JSONObject(gameJson), settings)
+                } catch (e: Exception) {
+                    Log.e(TAG, "play", e)
+                    emitText("gameError", "Ошибка запуска: ${e.message}")
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
+    private fun launch(game: JSONObject, settings: JSONObject) {
+        val root = File(game.getString("root"))
+        val exe = EmpireEngine.exeOf(root)
+        if (exe == null || !exe.isFile) {
+            emitText("gameError", "Папка с игрой больше не найдена. Выберите её заново.")
+            return
+        }
+        val (w, h) = screenSize()
+        EmpireEngine.applySettings(this, settings, w, h)
+        EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect())
+        if (!EmpireEngine.physxInstalled(this)) {
+            val installer = EmpireEngine.findPhysxInstaller(root)
+            if (installer == null) {
+                emitText("gameError", "Для Mafia II нужен NVIDIA PhysX. Положите установщик «PhysX System Software» (.exe) из своей копии игры " +
+                    "или с сайта NVIDIA в папку игры или в «Загрузки», затем снова нажмите «Играть».")
+                return
+            }
+            val intent = EmpireEngine.physxIntent(this, installer)
+            if (intent == null) {
+                emitText("gameError", "Установщик PhysX лежит в папке, которую среда запуска не видит. Перенесите его в папку игры.")
+                return
+            }
+            prefs.edit().putBoolean(EmpirePrefs.PENDING_PHYSX, true).apply()
+            EmpireSession.begin(this, EmpireSession.Kind.PHYSX)
+            ui.post { startActivity(intent); overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out) }
+            return
+        }
+        val intent = EmpireEngine.gameIntent(this, exe)
+        if (intent == null) {
+            emitText("gameError", "Папка с игрой лежит там, куда среда запуска не дотягивается. Перенесите игру во внутреннюю память.")
+            return
+        }
+        prefs.edit().putLong(EmpirePrefs.LAST_PLAY, System.currentTimeMillis())
+            .putBoolean(EmpirePrefs.LAUNCH_STARTED, true).putBoolean(EmpirePrefs.LAUNCH_OK, false).apply()
+        EmpireSession.begin(this, EmpireSession.Kind.GAME)
+        ui.post { startActivity(intent); overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out) }
+    }
+
+    private fun openDeveloperOptions() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS)
+        if (!PhantomProcessLimit.hasDeveloperToggle()) intent.putExtra(":settings:fragment_args_key", "toggle_adb_wireless")
+        runCatching { startActivity(intent) }.onFailure { runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)) } }
+    }
+
+    private inner class Bridge {
+        @JavascriptInterface fun state(): String = stateJson().toString()
+
+        @JavascriptInterface fun requestFiles() = ui.post {
+            try {
+                if (Build.VERSION.SDK_INT >= 30)
+                    startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                else requestPermissions(arrayOf(android.Manifest.permission.READ_EXTERNAL_STORAGE, android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 7)
+            } catch (e: Exception) {
+                runCatching { startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) }
+            }
+        }
+
+        @SuppressLint("BatteryLife")
+        @JavascriptInterface fun requestBattery() = ui.post {
+            runCatching { startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName"))) }
+                .onFailure { runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
+        }
+
+        @JavascriptInterface fun findGame() = worker.execute {
+            emit("searching", null)
+            val root = GameLocator.autoFind()
+            if (root == null) emit("game", "{\"ok\":false,\"notFound\":true}") else verifyAsync(root)
+        }
+
+        @Suppress("DEPRECATION")
+        @JavascriptInterface fun pickFolder() = ui.post { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_TREE) }
+
+        @JavascriptInterface fun recheck() { gameRoot()?.let(::verifyAsync) }
+        @JavascriptInterface fun install() = installEngine()
+        @JavascriptInterface fun saveSettings(json: String) { prefs.edit().putString(EmpirePrefs.SETTINGS, json).apply() }
+        @JavascriptInterface fun saveLayout(json: String) { prefs.edit().putString(EmpirePrefs.LAYOUT, json).apply() }
+        @JavascriptInterface fun play() = ui.post { this@EmpireActivity.play() }
+
+        @JavascriptInterface fun openUrl(url: String?) {
+            if (url != null && (url.startsWith("https://t.me/") || url.startsWith("https://game-icons.net") ||
+                    url.startsWith("https://github.com/") || url.startsWith("https://www.gnu.org/"))) ui.post { openExternal(url) }
+        }
+
+        @JavascriptInterface fun report() = worker.execute {
+            val path = runCatching { EmpireReport.write(this@EmpireActivity, "launcher state:\n" + stateJson().toString(2)).absolutePath }.getOrDefault("")
+            emitText("report", path)
+        }
+
+        @JavascriptInterface fun licenses(): String = EmpireLicenses.text(this@EmpireActivity)
+
+        @JavascriptInterface fun phantomSettings() = ui.post { openDeveloperOptions() }
+
+        @JavascriptInterface fun phantomPair() = ui.post {
+            WirelessAdbPairingService.start(this@EmpireActivity)
+            openDeveloperOptions()
+        }
+
+        @JavascriptInterface fun phantomApply() = worker.execute {
+            val error = runCatching { WirelessAdbFix.setUsingSavedPairing(this@EmpireActivity, false) }.exceptionOrNull()
+            if (error != null) emitText("gameError", "Не получилось: ${error.localizedMessage ?: "отладка по Wi-Fi недоступна"}. " +
+                "Включите «Отладку по Wi-Fi», выполните сопряжение через уведомление и попробуйте снова.")
+            emit("resume", stateJson())
+        }
+
+        @JavascriptInterface fun phantomCopy() = ui.post {
+            getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("adb", PhantomProcessLimit.adbCommand()))
+        }
+
+        @JavascriptInterface fun exit() = ui.post { finish() }
+    }
+
+    companion object {
+        private const val TAG = "EmpireActivity"
+        private const val REQ_TREE = 41
+    }
+}

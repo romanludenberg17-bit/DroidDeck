@@ -106,7 +106,7 @@
         <activity
             android:name="com.rommyapps.empiredroid.EmpireActivity"
             android:exported="true"
-            android:launchMode="singleTask"
+            android:launchMode="singleTop"
             android:screenOrientation="sensorLandscape"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation|uiMode"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
@@ -144,23 +144,6 @@
             android:screenOrientation="user"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density|keyboard|keyboardHidden|navigation">
             <layout android:defaultWidth="1024dp" android:defaultHeight="640dp" />
-            <intent-filter>
-                <action android:name="android.intent.action.VIEW" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.BROWSABLE" />
-                <category android:name="android.intent.category.CAR_LAUNCHER" />
-                <data android:scheme="droiddeck" android:host="game" />
-                <data android:scheme="droiddeck" android:host="soundtrack" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.CREATE_SHORTCUT" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
-            <intent-filter>
-                <action android:name="com.droiddeck.launcher.LAUNCH_GAME" />
-                <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="android.intent.category.CAR_LAUNCHER" />
-            </intent-filter>
         </activity>
 
         <activity-alias

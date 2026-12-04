@@ -1,0 +1,66 @@
+Empire Droid
+Copyright (C) 2026 rommy_apps
+
+Empire Droid is a modified version of DroidDeck and is distributed under the
+GNU General Public License, version 3 (full text below). Its complete source
+code is published together with every APK.
+
+Mafia II is not included. The launcher runs a copy of the game that the player
+owns and has copied to the device. NVIDIA PhysX is not included either: the
+launcher runs the PhysX installer that comes with the player's own copy.
+Mafia II is a trademark of Take-Two Interactive Software. NVIDIA and PhysX are
+trademarks of NVIDIA Corporation. Empire Droid is not affiliated with them.
+
+Open components
+---------------
+
+DroidDeck — GPL-3.0
+  https://github.com/Droid-Deck/DroidDeck
+  Android app, Linux runtime, session, input, driver selection and in-game
+  rendering. Empire Droid is built from its source.
+
+DroidDeck components and runtime (downloaded on first start)
+  https://github.com/Droid-Deck/DroidDeck-Components
+  Ubuntu-based Linux runtime: each package keeps its own licence
+  (/usr/share/doc/*/copyright inside the runtime).
+
+Wine — LGPL-2.1-or-later
+  https://gitlab.winehq.org/wine/wine
+
+Proton (DroidDeck-Proton build) — BSD-3-Clause for Proton's own files,
+  Wine and other bundled projects under their own licences
+  https://github.com/ValveSoftware/Proton
+  https://github.com/Droid-Deck/DroidDeck-Proton
+
+FEX-Emu — MIT
+  https://github.com/FEX-Emu/FEX
+
+DXVK — zlib
+  https://github.com/doitsujin/dxvk
+
+VKD3D-Proton — LGPL-2.1-or-later
+  https://github.com/HansKristian-Work/vkd3d-proton
+
+Mesa (Turnip, Venus, Zink, PanVK) — MIT
+  https://gitlab.freedesktop.org/mesa/mesa
+
+PRoot — GPL-2.0-or-later
+  https://github.com/proot-me/proot
+
+PulseAudio — LGPL-2.1-or-later
+  https://www.freedesktop.org/wiki/Software/PulseAudio/
+
+Wayland — MIT
+  https://gitlab.freedesktop.org/wayland/wayland
+
+Zstandard — BSD-3-Clause
+  https://github.com/facebook/zstd
+
+AndroidX, Jetpack Compose, Kotlin — Apache-2.0
+  https://developer.android.com/jetpack/androidx
+
+Icons "Revolver" (by Skoll) and "Crosshair" (by Delapouite) from
+  https://game-icons.net — CC BY 3.0 (text below).
+
+The full list of DroidDeck's credits is in its README:
+  https://github.com/Droid-Deck/DroidDeck#credits-and-licence

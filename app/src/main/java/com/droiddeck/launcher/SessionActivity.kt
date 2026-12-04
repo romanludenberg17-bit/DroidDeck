@@ -479,6 +479,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
     private var drawerOpen: Boolean
         get() = drawerOpenState
         set(value) {
+            if (value && !drawerOpenState) menuOverride?.let { it(this); return }
             if (value == drawerOpenState) {
                 if (!value && drawerPinned) {
                     drawerPinned = false
@@ -1139,7 +1140,7 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
                     drawerPage = com.droiddeck.launcher.ui.SessionDrawerPage.GLASSES
                     drawerOpen = true
                 }
-                if (loading.visible) LoadingOverlay(
+                if (loading.visible && !hideLoadingOverlay) LoadingOverlay(
                     loading.step, loading.percent, loading.elapsed, loading.hint, loading.ended,
                     topic = loading.topic, readable = loading.readable,
                     title = loadingTitle(), steam = loadingMode() == SessionService.MODE_STEAM,
@@ -5487,6 +5488,33 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         }
     }
 
+    fun overlayLoading(): LoadingSnapshot? = if (!::loading.isInitialized) null
+        else LoadingSnapshot(loading.visible, loading.step, loading.percent, loading.ended, loading.endedDetail)
+
+    fun overlayKeyboard() = togglePcKeyboard()
+
+    fun overlayPause() { if (SessionState.suspended) SessionService.resume(this) else pauseNow() }
+
+    fun overlayFpsLimit(fps: Int) {
+        SessionState.fpsLimit = fps
+        fpsLimit = fps
+        applyOutputPacing()
+    }
+
+    fun overlayControls(mode: String) {
+        SessionPrefs.setOscMode(this, mode)
+        releasePads()
+        refreshInputProfile()
+        updateOnScreenControls()
+    }
+
+    fun overlayExit() {
+        SessionService.stop(this)
+        finish()
+    }
+
+    fun overlayRetry() = retrySession()
+
     private fun pauseNow() {
         if (!SessionState.running || SessionState.suspended) return
         pauseAnimated = true
@@ -6557,6 +6585,11 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 
     companion object {
         const val EXTRA_RETURN_HOME = "returnHome"
+
+        /** Set by a host app that draws its own in-game menu: opening the drawer calls it instead. */
+        @JvmStatic var menuOverride: ((SessionActivity) -> Unit)? = null
+        /** Set by a host app that draws its own loading screen over the session. */
+        @JvmStatic var hideLoadingOverlay = false
         private const val BLUETOOTH_CONNECT = "android.permission.BLUETOOTH_CONNECT"
         private const val REQUEST_BLUETOOTH = 31
         const val EXTRA_LINK_TASK = "linkTask"
@@ -6635,3 +6668,5 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
 }
 
 private class AchievementsInFront(val game: StoreAchievements.Game, val title: String, val progress: Pair<Int, Int>?)
+
+data class LoadingSnapshot(val visible: Boolean, val step: String, val percent: Int, val ended: Boolean, val endedDetail: String?)
