@@ -1,0 +1,24 @@
+Empire Droid — launcher for your own copy of Mafia II on Android.
+No game files are included. You need a legally owned copy of the game.
+
+Empire Droid is free software under the GNU General Public License v3.0 (GPL-3.0-only),
+see GPL-3.0.txt. It is built on Bannerlator; you can get the complete corresponding source
+code from the links below.
+
+Bannerlator 3.3.1 (engine, X server, input, contents)        GPL-3.0
+  https://github.com/The412Banner/Bannerlator
+  Its own third-party components and licences: Bannerlator-THIRD-PARTY-LICENSES.md
+  Lineage: Winlator (MIT, brunodev85) -> Winlator Cmod -> Bionic -> Winlator Star -> Bannerlator
+DroidDeck Proton 11.0-14.1 arm64ec (Windows compatibility)   LGPL-2.1-or-later and others
+  https://github.com/The412Banner/winlator-contents
+Proton 9.0 x86_64 (Winlator Cmod build, Windows compatibility)   LGPL-2.1-or-later and others
+  https://github.com/coffincolors/winlator
+Banners-AIO Turnip v27.0.0-20261204 (Mesa, Vulkan driver)       MIT; patches GPL-3.0
+  https://github.com/The412Banner/Banners-Turnip, https://gitlab.freedesktop.org/mesa/mesa
+Wine / Proton                                                 LGPL-2.1-or-later
+  https://www.winehq.org, https://github.com/ValveSoftware/Proton
+FEX-Emu (x86 emulator core)                                   MIT  https://github.com/FEX-Emu/FEX
+Box64                                                         MIT  https://github.com/ptitSeb/box64
+DXVK                                                          zlib https://github.com/doitsujin/dxvk
+Mesa / Turnip (Adreno Vulkan driver)                          MIT  https://mesa3d.org
+Control icons: game-icons.net                                 CC-BY-3.0, see icons/
