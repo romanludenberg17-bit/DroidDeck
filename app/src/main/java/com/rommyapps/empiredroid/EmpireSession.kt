@@ -88,6 +88,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
     private const val LINE = 0x2EFFFFFF
     private const val CHIP = 0x990D171B.toInt()
     private const val WATCHDOG_MS = 4 * 60_000L
+    private const val END_GRACE_MS = 2_000L
 
     class Overlay(val activity: SessionActivity, private val kind: Kind) {
         private val ui = Handler(Looper.getMainLooper())
@@ -108,6 +109,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         private var startedAt = 0L
         private var watchdogShown = false
         private var endedShown = false
+        private var endedAt = 0L
         private var controlsMode = SessionPrefs.OSC_AUTO
 
         private fun dp(v: Float) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v, activity.resources.displayMetrics).toInt()
@@ -318,9 +320,12 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             }
             val snap = activity.overlayLoading()
             if (snap?.ended == true || sawFrame && !SessionState.running) {
+                if (endedAt == 0L) endedAt = System.currentTimeMillis()
+                // DroidDeck closes the session screen itself after a clean exit; redrawing while its surfaces are torn down crashes some vendor drivers.
+                if (activity.isFinishing || System.currentTimeMillis() - endedAt < END_GRACE_MS) return
                 if (!endedShown) {
                     endedShown = true
-                    if (kind == Kind.PHYSX && EmpireEngine.physxInstalled(activity)) { activity.finish(); return }
+                    if (kind == Kind.PHYSX && EmpireEngine.physxInstalled(activity)) { activity.overlayExit(); return }
                     loading.visibility = View.VISIBLE
                     chips.visibility = View.GONE
                     closeMenu()
@@ -328,7 +333,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
                     title.text = if (kind == Kind.PHYSX) Lang.t("Установка PhysX завершилась с ошибкой", "PhysX installation failed") else Lang.t("Игра закрылась", "The game closed")
                     step.text = listOfNotNull(snap?.step?.takeIf { it.isNotBlank() },
                         if (sawFrame) null else Lang.t("Картинка так и не появилась. При следующем запуске лаунчер попробует другой режим.", "No picture appeared. The launcher will try another mode next time.")).joinToString("\n\n")
-                    showActions(Lang.t("Выйти", "Exit") to { activity.finish() }, Lang.t("Сохранить отчёт", "Save report") to { saveReport() })
+                    showActions(Lang.t("Выйти", "Exit") to { activity.overlayExit() }, Lang.t("Сохранить отчёт", "Save report") to { saveReport() })
                 }
                 return
             }
