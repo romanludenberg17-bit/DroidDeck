@@ -683,7 +683,20 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p app/build
-          ./gradlew testReleaseUnitTest --console=plain --info --stacktrace -Drobolectric.logging=stderr -PndkVersion="$NDK_VERSION" 2>&1 | tee app/build/unit-tests.log
+          run_tests() {
+            timeout --kill-after=30s 18m ./gradlew testReleaseUnitTest --console=plain --info --stacktrace -Drobolectric.logging=stderr -PndkVersion="$NDK_VERSION" 2>&1 | tee -a app/build/unit-tests.log
+          }
+          # A Robolectric worker now and then hangs for good; give the suite one fresh start instead of waiting out the job timeout.
+          status=0
+          run_tests || status=$?
+          if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+            echo "::warning::Unit tests hung for 18 minutes; restarting them once"
+            ./gradlew --stop || true
+            pkill -f GradleWorkerMain || true
+            run_tests
+          else
+            exit "$status"
+          fi
 
       - name: Upload unit test diagnostics
         id: unit-test-diagnostics
