@@ -194,12 +194,9 @@ class EmpireActivity : Activity() {
             prefs.edit().putBoolean(EmpirePrefs.LAUNCH_STARTED, false).apply()
             if (!ok) {
                 val note = EmpireFallback.stepBack(this, hardware())
-                val steamHint = if (gameJson()?.optBoolean("steam") == true && EmpirePrefs.settings(this).optInt("steam", 0) == 0)
-                    Lang.t(" Если у вас версия из Steam, включите «Запуск через Steam» в настройках, раздел «Совместимость».",
-                        " If you have the Steam version, turn on Launch through Steam in Settings, Compatibility.") else ""
                 emitText("gameError", Lang.t("Игра не вывела картинку. ", "The game showed no picture. ") + (note ?: Lang.t(
                     "Все запасные режимы уже испробованы — сохраните отчёт и пришлите его нам.",
-                    "Every fallback mode has been tried. Save a report and send it to us.")) + steamHint)
+                    "Every fallback mode has been tried. Save a report and send it to us.")))
             }
         }
     }
@@ -342,11 +339,7 @@ class EmpireActivity : Activity() {
             emitText("gameError", Lang.t("Папка с игрой больше не найдена. Выберите её заново.", "The game folder is gone. Pick it again."))
             return
         }
-        val target = EmpireEngine.target(this, exe, settings.optInt("steam", 0) == 1)
-        if (target == null) {
-            emitText("gameError", Lang.t("Папка с игрой лежит там, куда среда запуска не дотягивается. Перенесите игру во внутреннюю память.", "The game folder is somewhere the game environment cannot reach. Move the game to internal storage."))
-            return
-        }
+        val target = EmpireEngine.target(this, exe)
         val (w, h) = screenSize()
         EmpireEngine.applySettings(this, target, settings, w, h)
         EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect())

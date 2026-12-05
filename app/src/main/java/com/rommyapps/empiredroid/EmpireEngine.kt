@@ -9,8 +9,6 @@ import com.droiddeck.launcher.SessionActivity
 import com.droiddeck.launcher.core.GameEnvironment
 import com.droiddeck.launcher.core.GameResolution
 import com.droiddeck.launcher.frontend.AddedGames
-import com.droiddeck.launcher.frontend.AddedGamesPublisher
-import com.droiddeck.launcher.frontend.GameLaunchLink
 import com.droiddeck.launcher.runtime.LinuxRuntime
 import com.droiddeck.launcher.runtime.LinuxRuntimeInstaller
 import com.droiddeck.launcher.runtime.RuntimeInstallService
@@ -26,14 +24,13 @@ import java.util.Locale
 object EmpireEngine {
     private const val TAG = "EmpireEngine"
 
-    /** Wine prefix and per-game settings scope; a Steam shortcut-range id so it never meets a real Steam app. */
+    /** Fallback prefix and settings scope when the exe cannot be registered; in the shortcut range, so no Steam app id is set. */
     const val APP_ID = 2971203111L
     val SCOPE: String = APP_ID.toString()
 
     val FPS = intArrayOf(30, 45, 60, 80, 90, 0)
     val RES_HEIGHT = intArrayOf(540, 720, 900, 1080)
     private val CPU_PRESETS = arrayOf("COMPATIBILITY", "INTERMEDIATE", "EXTREME_TSO")
-    const val STEAM_APP_ID = "50130"
     const val LOG_GUEST = "/root/.cache/empire-droid"
     private const val NEED_MB = 4500L
 
@@ -48,21 +45,17 @@ object EmpireEngine {
     fun prefixDir(context: Context, scope: String = currentScope(context)) =
         File(LinuxRuntime.rootDir(context), "root/.local/share/Steam/steamapps/compatdata/$scope/pfx")
 
-    /** Scope of the last launch target: our own id for DRM-free copies, the Steam shortcut's id for the Steam edition. */
+    /** Scope of the last launch target: the prefix and settings id of the game's added-game entry. */
     fun currentScope(context: Context): String = EmpirePrefs.of(context).getString(EmpirePrefs.SCOPE, null) ?: SCOPE
 
-    class Target(val scope: String, val steam: Boolean, val gameId: Long, val added: AddedGames.Game? = null)
-
-    fun steamEdition(exe: File): Boolean = exe.parentFile?.let { GameLocator.findChild(it, "steam_api.dll") } != null
+    class Target(val scope: String, val added: AddedGames.Game? = null)
 
     /**
-     * Runs mafia2.exe straight through Proton unless the player turned on the Steam route: the Steam edition
-     * checks ownership through a running Steam client, so it then starts as a Steam shortcut. Runs on a worker thread.
+     * Registers mafia2.exe the way DroidDeck registers a game added from its exe. Its id is in the shortcut
+     * range, so droiddeck-proton-run starts it in its own prefix with no Steam client or Steam app id. Runs on a worker thread.
      */
-    fun target(context: Context, exe: File, viaSteam: Boolean): Target? {
+    fun target(context: Context, exe: File): Target {
         val app = context.applicationContext
-        val steam = viaSteam && steamEdition(exe)
-        if (steam) ensureSteamAppId(exe.parentFile)
         val game = when (val r = AddedGames.addExe(app, exe)) {
             is AddedGames.AddResult.Added -> r.game
             is AddedGames.AddResult.Existing -> r.game
@@ -70,16 +63,7 @@ object EmpireEngine {
             else -> null
         }
         if (game == null) Log.w(TAG, "addExe failed for ${exe.path}")
-        val target = when {
-            steam && game == null -> return null
-            steam -> {
-                AddedGamesPublisher.republish(app)
-                Target((game!!.appId and 0xFFFFFFFFL).toString(), true, game.gameId)
-            }
-            // Same entry DroidDeck makes for a game added from its exe, so the game runs in that game's own prefix and settings.
-            game != null -> Target(NoSteamLaunch.settingsId(game).toString(), false, game.gameId, game)
-            else -> Target(SCOPE, false, 0L)
-        }
+        val target = game?.let { Target((it.appId and 0xFFFFFFFFL).toString(), it) } ?: Target(SCOPE)
         EmpirePrefs.of(app).edit().putString(EmpirePrefs.SCOPE, target.scope).apply()
         return target
     }
@@ -113,7 +97,7 @@ object EmpireEngine {
     fun applySettings(context: Context, target: Target, s: JSONObject, outputW: Int, outputH: Int) {
         val scope = target.scope
         var config = GameEnvironmentStore.read(context)
-        config = GameEnvironment.withGameNoSteam(config, scope, !target.steam)
+        config = GameEnvironment.withGameNoSteam(config, scope, true)
         val cpu = s.optInt("cpu", 0).coerceIn(0, CPU_PRESETS.size - 1)
         config = GameEnvironment.withGameFexPreset(config, scope, CPU_PRESETS[cpu])
         val h = RES_HEIGHT[s.optInt("res", 1).coerceIn(0, RES_HEIGHT.size - 1)]
@@ -145,13 +129,6 @@ object EmpireEngine {
     fun exeOf(root: File): File? {
         val pc = GameLocator.findChild(root, "pc") ?: return null
         return GameLocator.findChild(pc, GameLocator.EXE)
-    }
-
-    /** Without steam_appid.txt next to steam_api.dll, SteamAPI_RestartAppIfNecessary quits the Steam edition silently. */
-    fun ensureSteamAppId(pc: File?) {
-        pc ?: return
-        if (GameLocator.findChild(pc, "steam_api.dll") == null || GameLocator.findChild(pc, "steam_appid.txt") != null) return
-        runCatching { File(pc, "steam_appid.txt").writeText(STEAM_APP_ID) }
     }
 
     fun physxInstalled(context: Context, scope: String = currentScope(context)): Boolean {
@@ -189,14 +166,7 @@ object EmpireEngine {
     }
 
     fun gameIntent(context: Context, target: Target, exe: File): Intent? {
-        if (target.steam) return Intent(context, SessionActivity::class.java)
-            .putExtra(SessionActivity.EXTRA_RETURN_HOME, false)
-            .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_STEAM)
-            .putExtra(SessionService.EXTRA_STEAM_URL, GameLaunchLink.steamUrl(java.lang.Long.toUnsignedString(target.gameId)))
-        target.added?.let { game ->
-            val args = game.steamAppId?.let { listOf("--app", it.toString()) } ?: NoSteamLaunch.addedCommand(game).args
-            return sessionIntent(context, target.scope, args)
-        }
+        target.added?.let { return sessionIntent(context, target.scope, NoSteamLaunch.addedCommand(it).args) }
         val guestExe = guestPath(context, exe) ?: return null
         val guestDir = guestExe.substringBeforeLast('/')
         return sessionIntent(context, target.scope, listOf("--app", target.scope, "--dir", guestDir, "--", guestExe))
