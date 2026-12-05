@@ -686,6 +686,10 @@ jobs:
           run_tests() {
             timeout --kill-after=30s 18m ./gradlew testReleaseUnitTest --console=plain --info --stacktrace -Drobolectric.logging=stderr -PndkVersion="$NDK_VERSION" 2>&1 | tee -a app/build/unit-tests.log
           }
+          # The compile daemons keep several GB after the build; with two 2 GB test workers on top the runner runs out of memory and freezes.
+          ./gradlew --stop || true
+          pkill -f KotlinCompileDaemon || true
+          free -m || true
           # A Robolectric worker now and then hangs for good; give the suite one fresh start instead of waiting out the job timeout.
           status=0
           run_tests || status=$?
