@@ -73,13 +73,30 @@ class EmpireActivity : Activity() {
         }
         web.addJavascriptInterface(Bridge(), "Native")
         web.loadUrl("file:///android_asset/empire/index.html")
-        worker.execute { hw = HardwareProfile(this) }
+        bg { hw = HardwareProfile(this) }
+    }
+
+    private fun bg(onError: ((Exception) -> Unit)? = null, block: () -> Unit) = worker.execute {
+        try { block() } catch (e: Exception) {
+            Log.e(TAG, "worker", e)
+            onError?.invoke(e)
+        }
+    }
+
+    override fun onDestroy() {
+        ui.removeCallbacksAndMessages(null)
+        super.onDestroy()
     }
 
     override fun onResume() {
         super.onResume()
         hideSystemBars()
-        worker.execute {
+        afterSessionWhenStopped(0)
+    }
+
+    private fun afterSessionWhenStopped(attempt: Int) {
+        if (SessionState.running && attempt < 20) { ui.postDelayed({ afterSessionWhenStopped(attempt + 1) }, 750); return }
+        bg {
             afterSession()
             emit("resume", stateJson())
         }
@@ -110,7 +127,7 @@ class EmpireActivity : Activity() {
     private fun emit(name: String, data: Any?) {
         val payload = data?.toString() ?: "null"
         val js = "window.onNative&&window.onNative(" + JSONObject.quote(name) + "," + payload + ")"
-        ui.post { if (!isDestroyed) web.evaluateJavascript(js, null) }
+        ui.post { if (!isDestroyed) runCatching { web.evaluateJavascript(js, null) } }
     }
 
     private fun emitText(name: String, text: String) = emit(name, JSONObject.quote(text))
@@ -187,7 +204,7 @@ class EmpireActivity : Activity() {
         }
     }
 
-    private fun gameRoot(): File? = EmpireEngine.gameRoot(prefs.getString(EmpirePrefs.GAME, null)?.let(::JSONObject))
+    private fun gameRoot(): File? = EmpireEngine.gameRoot(gameJson())
 
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -216,7 +233,7 @@ class EmpireActivity : Activity() {
     }.getOrNull()
 
     private fun verifyAsync(dir: File) {
-        worker.execute {
+        bg({ emit("game", "{\"ok\":false,\"notFound\":true}") }) {
             emit("verifying", null)
             val res = GameLocator.verify(dir, true)
             if (res.optBoolean("ok") || res.has("root")) prefs.edit().putString(EmpirePrefs.GAME, res.toString()).apply()
@@ -238,7 +255,11 @@ class EmpireActivity : Activity() {
     private fun installEngine() {
         if (busy) return
         busy = true
-        worker.execute {
+        val failed: (Exception) -> Unit = { e ->
+            busy = false
+            emitText("installError", e.message ?: Lang.t("Ошибка установки", "Installation failed"))
+        }
+        bg(failed) {
             var last = 0
             val error = runCatching {
                 EmpireEngine.installBase(this) { stage, pct ->
@@ -249,19 +270,26 @@ class EmpireActivity : Activity() {
             if (error != null) {
                 busy = false
                 emitText("installError", error)
-                return@execute
+                return@bg
             }
             emit("install", JSONObject().put("p", 92).put("s", Lang.t("Подбираем драйвер видеочипа", "Choosing the graphics driver")))
             ui.post {
-                EmpireDrivers.apply(this, hardware(), EmpirePrefs.settings(this).optInt("driver", 0),
-                    { emit("install", JSONObject().put("p", 95).put("s", it)) }) { status ->
+                val finishInstall: (String) -> Unit = { status ->
                     prefs.edit().putString(EmpirePrefs.DRIVER_APPLIED, EmpirePrefs.settings(this).optInt("driver", 0).toString()).apply()
-                    worker.execute {
-                        EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect())
+                    bg(failed) {
+                        runCatching { EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect()) }
+                            .onFailure { Log.w(TAG, "controls", it) }
                         busy = false
                         emit("install", JSONObject().put("p", 100).put("s", status.ifEmpty { Lang.t("Готово", "Done") }))
                         emit("installed", stateJson())
                     }
+                }
+                try {
+                    EmpireDrivers.apply(this, hardware(), EmpirePrefs.settings(this).optInt("driver", 0),
+                        { emit("install", JSONObject().put("p", 95).put("s", it)) }, finishInstall)
+                } catch (e: Exception) {
+                    Log.w(TAG, "drivers", e)
+                    finishInstall("")
                 }
             }
         }
@@ -275,17 +303,35 @@ class EmpireActivity : Activity() {
         busy = true
         emit("preparing", null)
         val settings = EmpirePrefs.settings(this)
-        EmpireDrivers.apply(this, hardware(), settings.optInt("driver", 0), { emitText("progress", it) }) { _ ->
+        val go: (String) -> Unit = { _ ->
             worker.execute {
                 try {
                     launch(JSONObject(gameJson), settings)
                 } catch (e: Exception) {
                     Log.e(TAG, "play", e)
-                    emitText("gameError", Lang.t("Ошибка запуска: ", "Launch error: ") + e.message)
+                    emitText("gameError", Lang.t("Ошибка запуска: ", "Launch error: ") + (e.message ?: e.javaClass.simpleName))
                 } finally {
                     busy = false
                 }
             }
+        }
+        try {
+            EmpireDrivers.apply(this, hardware(), settings.optInt("driver", 0), { emitText("progress", it) }, go)
+        } catch (e: Exception) {
+            Log.w(TAG, "drivers", e)
+            go("")
+        }
+    }
+
+    private fun startSession(intent: Intent, flag: String) = ui.post {
+        try {
+            startActivity(intent)
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+        } catch (e: Exception) {
+            Log.e(TAG, "start session", e)
+            EmpireSession.cancel()
+            prefs.edit().putBoolean(flag, false).apply()
+            emitText("gameError", Lang.t("Не удалось открыть игру: ", "Could not open the game: ") + (e.message ?: e.javaClass.simpleName))
         }
     }
 
@@ -321,7 +367,7 @@ class EmpireActivity : Activity() {
             }
             prefs.edit().putBoolean(EmpirePrefs.PENDING_PHYSX, true).apply()
             EmpireSession.begin(this, EmpireSession.Kind.PHYSX)
-            ui.post { startActivity(intent); overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out) }
+            startSession(intent, EmpirePrefs.PENDING_PHYSX)
             return
         }
         val intent = EmpireEngine.gameIntent(this, target, exe)
@@ -332,7 +378,7 @@ class EmpireActivity : Activity() {
         prefs.edit().putLong(EmpirePrefs.LAST_PLAY, System.currentTimeMillis())
             .putBoolean(EmpirePrefs.LAUNCH_STARTED, true).putBoolean(EmpirePrefs.LAUNCH_OK, false).apply()
         EmpireSession.begin(this, EmpireSession.Kind.GAME)
-        ui.post { startActivity(intent); overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out) }
+        startSession(intent, EmpirePrefs.LAUNCH_STARTED)
     }
 
     private fun openDeveloperOptions() {
@@ -360,14 +406,18 @@ class EmpireActivity : Activity() {
                 .onFailure { runCatching { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) } }
         }
 
-        @JavascriptInterface fun findGame() = worker.execute {
+        @JavascriptInterface fun findGame() = bg({ emit("game", "{\"ok\":false,\"notFound\":true}") }) {
             emit("searching", null)
             val root = GameLocator.autoFind()
             if (root == null) emit("game", "{\"ok\":false,\"notFound\":true}") else verifyAsync(root)
         }
 
         @Suppress("DEPRECATION")
-        @JavascriptInterface fun pickFolder() = ui.post { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_TREE) }
+        @JavascriptInterface fun pickFolder() = ui.post {
+            runCatching { startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), REQ_TREE) }.onFailure {
+                emitText("gameError", Lang.t("На телефоне нет окна выбора папок. Нажмите «Найти автоматически».", "This phone has no folder picker. Tap Find automatically."))
+            }
+        }
 
         @JavascriptInterface fun recheck() { gameRoot()?.let(::verifyAsync) }
         @JavascriptInterface fun install() = installEngine()
@@ -380,21 +430,21 @@ class EmpireActivity : Activity() {
                     url.startsWith("https://github.com/") || url.startsWith("https://www.gnu.org/"))) ui.post { openExternal(url) }
         }
 
-        @JavascriptInterface fun report() = worker.execute {
+        @JavascriptInterface fun report() = bg({ emitText("report", "") }) {
             val path = runCatching { EmpireReport.write(this@EmpireActivity, "launcher state:\n" + stateJson().toString(2)).absolutePath }.getOrDefault("")
             emitText("report", path)
         }
 
-        @JavascriptInterface fun licenses(): String = EmpireLicenses.text(this@EmpireActivity)
+        @JavascriptInterface fun licenses(): String = runCatching { EmpireLicenses.text(this@EmpireActivity) }.getOrDefault("")
 
         @JavascriptInterface fun phantomSettings() = ui.post { openDeveloperOptions() }
 
         @JavascriptInterface fun phantomPair() = ui.post {
-            WirelessAdbPairingService.start(this@EmpireActivity)
+            runCatching { WirelessAdbPairingService.start(this@EmpireActivity) }.onFailure { Log.w(TAG, "pairing", it) }
             openDeveloperOptions()
         }
 
-        @JavascriptInterface fun phantomApply() = worker.execute {
+        @JavascriptInterface fun phantomApply() = bg {
             val error = runCatching { WirelessAdbFix.setUsingSavedPairing(this@EmpireActivity, false) }.exceptionOrNull()
             if (error != null) emitText("gameError", Lang.t("Не получилось: ${error.localizedMessage ?: "отладка по Wi-Fi недоступна"}. " +
                 "Включите «Отладку по Wi-Fi», выполните сопряжение через уведомление и попробуйте снова.",
@@ -404,12 +454,12 @@ class EmpireActivity : Activity() {
         }
 
         @JavascriptInterface fun phantomCopy() = ui.post {
-            getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("adb", PhantomProcessLimit.adbCommand()))
+            runCatching { getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("adb", PhantomProcessLimit.adbCommand())) }
         }
 
         @JavascriptInterface fun exit() = ui.post { finish() }
 
-        @JavascriptInterface fun setLang(lang: String) = Lang.set(this@EmpireActivity, lang)
+        @JavascriptInterface fun setLang(lang: String) { runCatching { Lang.set(this@EmpireActivity, lang) }.onFailure { Log.w(TAG, "lang", it) } }
     }
 
     companion object {

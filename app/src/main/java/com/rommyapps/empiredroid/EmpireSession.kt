@@ -8,6 +8,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -40,6 +41,9 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         app.registerActivityLifecycleCallbacks(this)
     }
 
+    /** Undoes [begin] when the session activity could not be started. */
+    fun cancel() { if (overlay == null) end() }
+
     fun begin(context: Context, what: Kind) {
         kind = what
         SessionState.firstFrameSeen = false
@@ -52,6 +56,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         kind = null
         SessionActivity.hideLoadingOverlay = false
         SessionActivity.menuOverride = null
+        com.droiddeck.launcher.input.OnScreenControls.quickToggleHidden = false
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
@@ -297,7 +302,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
 
         private val tick = object : Runnable {
             override fun run() {
-                update()
+                try { update() } catch (e: Exception) { Log.w("EmpireSession", "overlay", e) }
                 ui.postDelayed(this, 250)
             }
         }
@@ -315,6 +320,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             if (snap?.ended == true || sawFrame && !SessionState.running) {
                 if (!endedShown) {
                     endedShown = true
+                    if (kind == Kind.PHYSX && EmpireEngine.physxInstalled(activity)) { activity.finish(); return }
                     loading.visibility = View.VISIBLE
                     chips.visibility = View.GONE
                     closeMenu()
