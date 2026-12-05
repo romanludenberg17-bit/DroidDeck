@@ -92,7 +92,7 @@ class OnScreenControls(context: Context, pad: PadBridge?, val dock: OnScreenLayo
         surface.updateStyle(style)
         quickToggle.tint = style.tint
         quickToggle.alpha = style.opacity / 100f
-        quickToggle.visibility = if (isButtonsOnly || isPinnedOnly || layout == null || dock != null) GONE else VISIBLE
+        quickToggle.visibility = if (isButtonsOnly || isPinnedOnly || layout == null || dock != null || quickToggleHidden) GONE else VISIBLE
         quickToggle.invalidate()
     }
 
@@ -175,10 +175,12 @@ class OnScreenControls(context: Context, pad: PadBridge?, val dock: OnScreenLayo
         }
     }
 
-    private companion object {
-        const val QUICK_CENTER_DP = 34f
-        const val QUICK_HIT_DP = 26f
-        const val QUICK_RADIUS_DP = 18f
-        const val PLACEMENT_CACHE = 4
+    companion object {
+        /** Set by launchers that bring their own hide-controls switch. */
+        @JvmStatic @Volatile var quickToggleHidden = false
+        private const val QUICK_CENTER_DP = 34f
+        private const val QUICK_HIT_DP = 26f
+        private const val QUICK_RADIUS_DP = 18f
+        private const val PLACEMENT_CACHE = 4
     }
 }

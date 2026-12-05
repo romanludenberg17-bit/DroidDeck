@@ -785,20 +785,20 @@ function makeDefs(){defs={
   {id:'cover',n:L('Укрытие','Cover'),k:'Q',x:85,y:40,s:13},{id:'jump',n:L('Прыжок','Jump'),k:'Space',x:74.5,y:56,s:13},
   {id:'act',n:L('Действие','Action'),k:'E',x:63,y:46,s:12},{id:'melee',n:L('Ближний бой','Melee'),k:'F',x:62,y:74,s:12},
   {id:'reload',n:L('Перезарядка','Reload'),k:'R',x:95,y:40,s:11},{id:'wheel',n:L('Оружие','Weapons'),k:L('Колесо','Wheel'),x:92,y:17,s:11},
-  {id:'run',n:L('Бег','Sprint'),k:'Shift',x:9,y:40,s:13},{id:'map',n:L('Карта','Map'),k:'Tab',x:4.5,y:10,s:9},{id:'pause',n:L('Пауза','Pause'),k:'Esc',x:10.5,y:10,s:9},{id:'crouch',n:L('Присесть','Crouch'),k:'Ctrl',x:20,y:40,s:12}],
+  {id:'run',n:L('Бег','Sprint'),k:'Shift',x:9,y:40,s:13},{id:'map',n:L('Карта','Map'),k:'Tab',x:7,y:11,s:9},{id:'pause',n:L('Пауза','Pause'),k:'Esc',x:13,y:11,s:9},{id:'crouch',n:L('Присесть','Crouch'),k:'Ctrl',x:20,y:40,s:12}],
  car:[
   {id:'gas',n:L('Газ','Gas'),k:'W',x:87,y:71,s:21,pri:1},{id:'brake',n:L('Тормоз','Brake'),k:'S',x:73.5,y:84,s:15},
   {id:'hand',n:L('Ручник','Handbrake'),k:'Space',x:74.5,y:56,s:13},{id:'horn',n:L('Гудок','Horn'),k:'H',x:85,y:40,s:12},
   {id:'exit',n:L('Выйти','Exit car'),k:'E',x:63,y:46,s:12},{id:'limit',n:L('Ограничитель','Speed limiter'),k:'Ctrl',x:95,y:40,s:10.5},
   {id:'lights',n:L('Фары','Lights'),k:'L',x:92,y:17,s:10.5},{id:'radio',n:L('Радио','Radio'),k:'R',x:62,y:74,s:11},
-  {id:'map',n:L('Карта','Map'),k:'Tab',x:4.5,y:10,s:9},{id:'pause',n:L('Пауза','Pause'),k:'Esc',x:10.5,y:10,s:9},
+  {id:'map',n:L('Карта','Map'),k:'Tab',x:7,y:11,s:9},{id:'pause',n:L('Пауза','Pause'),k:'Esc',x:13,y:11,s:9},
   {id:'left',n:L('Влево','Left'),k:'A',x:9,y:74,s:20,steer:1},{id:'right',n:L('Вправо','Right'),k:'D',x:24,y:74,s:20,steer:1}]}}
 const defOf=(m,id)=>defs[m].find(d=>d.id===id)||{n:id,k:''};
 const icoOf={fire:'g-fire',aim:'g-aim',cover:'g-cover',jump:'g-jump',act:'g-act',melee:'g-melee',reload:'g-reload',wheel:'g-wheel',run:'g-run',map:'g-map',pause:'g-pause',gas:'g-gas',brake:'g-brake',hand:'g-hand',horn:'g-horn',exit:'g-exit',limit:'g-limit',crouch:'g-crouch',lights:'g-lights',radio:'g-radio',left:'g-left',right:'g-right'};
 const clone=o=>JSON.parse(JSON.stringify(o));
 const fresh=m=>clone(defs[m]).map(b=>({...b,sc:100}));
 const BTN_K=1; // keep in step with ControlsExporter.BUTTON_K
-const LAYOUT_V=3; // keep in step with LauncherActivity.LAYOUT_VERSION
+const LAYOUT_V=4; // keep in step with LauncherActivity.LAYOUT_VERSION
 let lay={foot:fresh('foot'),car:fresh('car')},steer='stick';
 if(S.layout&&(S.layout.v||1)>=LAYOUT_V){try{for(const m of ['foot','car'])if(Array.isArray(S.layout[m])&&S.layout[m].length===defs[m].length)lay[m]=S.layout[m].map((b,i)=>({...defs[m][i],x:b.x,y:b.y,sc:b.sc||100}));steer=S.layout.steer==='btn'?'btn':'stick'}catch(e){}}
 function saveLayout(){N.saveLayout(JSON.stringify({foot:lay.foot.map(b=>({id:b.id,x:b.x,y:b.y,s:b.s,sc:b.sc,steer:b.steer||0})),car:lay.car.map(b=>({id:b.id,x:b.x,y:b.y,s:b.s,sc:b.sc,steer:b.steer||0})),steer,v:LAYOUT_V}))}

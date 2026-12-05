@@ -44,6 +44,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         kind = what
         SessionState.firstFrameSeen = false
         SessionActivity.hideLoadingOverlay = true
+        com.droiddeck.launcher.input.OnScreenControls.quickToggleHidden = true
         SessionActivity.menuOverride = { a -> overlay?.takeIf { it.activity === a }?.openMenu() }
     }
 
