@@ -51,7 +51,7 @@ object EmpireEngine {
     /** Scope of the last launch target: our own id for DRM-free copies, the Steam shortcut's id for the Steam edition. */
     fun currentScope(context: Context): String = EmpirePrefs.of(context).getString(EmpirePrefs.SCOPE, null) ?: SCOPE
 
-    class Target(val scope: String, val steam: Boolean, val gameId: Long)
+    class Target(val scope: String, val steam: Boolean, val gameId: Long, val added: AddedGames.Game? = null)
 
     fun steamEdition(exe: File): Boolean = exe.parentFile?.let { GameLocator.findChild(it, "steam_api.dll") } != null
 
@@ -61,16 +61,24 @@ object EmpireEngine {
      */
     fun target(context: Context, exe: File, viaSteam: Boolean): Target? {
         val app = context.applicationContext
-        val target = if (!viaSteam || !steamEdition(exe)) Target(SCOPE, false, 0L) else {
-            ensureSteamAppId(exe.parentFile)
-            val game = when (val r = AddedGames.addExe(app, exe)) {
-                is AddedGames.AddResult.Added -> r.game
-                is AddedGames.AddResult.Existing -> r.game
-                is AddedGames.AddResult.Switched -> r.game
-                else -> return null
+        val steam = viaSteam && steamEdition(exe)
+        if (steam) ensureSteamAppId(exe.parentFile)
+        val game = when (val r = AddedGames.addExe(app, exe)) {
+            is AddedGames.AddResult.Added -> r.game
+            is AddedGames.AddResult.Existing -> r.game
+            is AddedGames.AddResult.Switched -> r.game
+            else -> null
+        }
+        if (game == null) Log.w(TAG, "addExe failed for ${exe.path}")
+        val target = when {
+            steam && game == null -> return null
+            steam -> {
+                AddedGamesPublisher.republish(app)
+                Target((game!!.appId and 0xFFFFFFFFL).toString(), true, game.gameId)
             }
-            AddedGamesPublisher.republish(app)
-            Target((game.appId and 0xFFFFFFFFL).toString(), true, game.gameId)
+            // Same entry DroidDeck makes for a game added from its exe, so the game runs in that game's own prefix and settings.
+            game != null -> Target(NoSteamLaunch.settingsId(game).toString(), false, game.gameId, game)
+            else -> Target(SCOPE, false, 0L)
         }
         EmpirePrefs.of(app).edit().putString(EmpirePrefs.SCOPE, target.scope).apply()
         return target
@@ -185,6 +193,10 @@ object EmpireEngine {
             .putExtra(SessionActivity.EXTRA_RETURN_HOME, false)
             .putExtra(SessionService.EXTRA_MODE, SessionService.MODE_STEAM)
             .putExtra(SessionService.EXTRA_STEAM_URL, GameLaunchLink.steamUrl(java.lang.Long.toUnsignedString(target.gameId)))
+        target.added?.let { game ->
+            val args = game.steamAppId?.let { listOf("--app", it.toString()) } ?: NoSteamLaunch.addedCommand(game).args
+            return sessionIntent(context, target.scope, args)
+        }
         val guestExe = guestPath(context, exe) ?: return null
         val guestDir = guestExe.substringBeforeLast('/')
         return sessionIntent(context, target.scope, listOf("--app", target.scope, "--dir", guestDir, "--", guestExe))
