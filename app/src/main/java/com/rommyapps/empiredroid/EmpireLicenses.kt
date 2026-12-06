@@ -3,7 +3,7 @@ package com.rommyapps.empiredroid
 import android.content.Context
 
 object EmpireLicenses {
-    private val ORDER = listOf("COMPONENTS.txt", "GPL-3.0.txt", "icons-CC-BY-3.0.txt")
+    private val ORDER = listOf("COMPONENTS.txt", "GPL-3.0.txt", "icons-CC-BY-3.0.txt", "icons-Apache-2.0.txt")
 
     fun text(context: Context): String {
         val sb = StringBuilder()

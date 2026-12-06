@@ -59,8 +59,11 @@ Zstandard — BSD-3-Clause
 AndroidX, Jetpack Compose, Kotlin — Apache-2.0
   https://developer.android.com/jetpack/androidx
 
-Icons "Revolver" (by Skoll) and "Crosshair" (by Delapouite) from
+Icon "Revolver" (by Skoll) from
   https://game-icons.net — CC BY 3.0 (text below).
+
+Other control icons from Material Symbols by Google
+  https://github.com/google/material-design-icons — Apache-2.0 (text below).
 
 The full list of DroidDeck's credits is in its README:
   https://github.com/Droid-Deck/DroidDeck#credits-and-licence
