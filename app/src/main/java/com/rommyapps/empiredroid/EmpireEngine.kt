@@ -107,9 +107,7 @@ object EmpireEngine {
         val w = ((h.toLong() * long / short).toInt() and 1.inv()).coerceAtLeast(h)
         config = GameEnvironment.withGameResolution(config, scope, GameResolution.Fixed(w, h))
         val vsync = s.optInt("vsync", 0) == 1
-        val g = gcd(w, h)
-        // Mafia II keeps the resolution it saved, often 16:9; offering it only modes of the screen's shape makes it fill the screen.
-        val dxvk = "d3d9.presentInterval = ${if (vsync) 1 else 0}; d3d9.forceAspectRatio = \"${w / g}:${h / g}\""
+        val dxvk = "d3d9.presentInterval = ${if (vsync) 1 else 0}"
         val hud = when (s.optInt("hud", 0)) { 1 -> "fps"; 2 -> "fps,frametimes,gpuload"; else -> null }
         val values = mapOf(
             "DXVK_CONFIG" to dxvk,
@@ -127,8 +125,6 @@ object EmpireEngine {
         GameEnvironmentStore.save(context, config)
         logDir(context).mkdirs()
     }
-
-    private tailrec fun gcd(a: Int, b: Int): Int = if (b == 0) a.coerceAtLeast(1) else gcd(b, a % b)
 
     fun gameRoot(game: JSONObject?): File? = game?.optString("root")?.takeIf { it.isNotEmpty() }?.let(::File)
 

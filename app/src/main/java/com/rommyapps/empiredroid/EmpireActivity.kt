@@ -49,8 +49,10 @@ class EmpireActivity : Activity() {
         Lang.load(this)
         EmpireSession.install(application)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        if (Build.VERSION.SDK_INT >= 28)
-            window.attributes.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        if (Build.VERSION.SDK_INT >= 28) window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
         web = WebView(this)
         web.setBackgroundColor(Color.parseColor("#0a1216"))
         setContentView(web)
@@ -146,6 +148,7 @@ class EmpireActivity : Activity() {
         val o = JSONObject()
         try {
             o.put("device", hardware().toJson())
+            screenSize().let { (w, h) -> o.put("screen", org.json.JSONArray().put(w).put(h)) }
             o.put("lang", EmpirePrefs.of(this).getString(EmpirePrefs.LANG, null) ?: JSONObject.NULL)
             o.put("files", filesAccess())
             o.put("engine", EmpireEngine.ready(this))
