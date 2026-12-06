@@ -192,6 +192,8 @@ class EmpireActivity : Activity() {
         if (prefs.getBoolean(EmpirePrefs.LAUNCH_STARTED, false)) {
             val ok = prefs.getBoolean(EmpirePrefs.LAUNCH_OK, false)
             prefs.edit().putBoolean(EmpirePrefs.LAUNCH_STARTED, false).apply()
+            val reason = runCatching { EmpireEngine.exitReason(this, prefs.getLong(EmpirePrefs.LAST_PLAY, 0L)) }.getOrNull()
+            if (reason != null) { emitText("gameError", reason); return }
             if (!ok) {
                 val note = EmpireFallback.stepBack(this, hardware())
                 emitText("gameError", Lang.t("Игра не вывела картинку. ", "The game showed no picture. ") + (note ?: Lang.t(

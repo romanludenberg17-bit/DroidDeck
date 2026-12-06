@@ -37,6 +37,7 @@ class HardwareProfile(context: Context) {
         val lowRam = ramMb < 5500
         return when (vendor) {
             Vendor.ADRENO -> when {
+                gpu.family == GpuInfo.Family.A7XX_LOW -> Tier.LOW
                 adrenoModel >= 730 -> if (lowRam) Tier.MID else Tier.HIGH
                 adrenoModel >= 640 -> Tier.MID
                 else -> Tier.LOW

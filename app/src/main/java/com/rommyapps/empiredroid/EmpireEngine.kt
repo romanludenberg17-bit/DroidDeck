@@ -112,10 +112,11 @@ object EmpireEngine {
             "DXVK_CONFIG" to dxvk,
             "DXVK_HUD" to hud,
             "DXVK_LOG_PATH" to LOG_GUEST,
-            "DXVK_LOG_LEVEL" to "info",
+            "DXVK_LOG_LEVEL" to "warn",
             "PROTON_LOG" to "1",
             "PROTON_LOG_DIR" to LOG_GUEST,
-            "WINEDEBUG" to "+timestamp,+pid,+tid,+loaddll,+debugstr,err+all,warn+seh,fixme-all",
+            // Every traced line is written to storage from the game's own threads, which stutters; these few cover the report.
+            "WINEDEBUG" to "+loaddll,+debugstr,err+all,fixme-all",
             "PROTON_USE_WINED3D" to null,
             "WINE_LARGE_ADDRESS_AWARE" to "1",
         )
@@ -176,6 +177,30 @@ object EmpireEngine {
         val guest = guestPath(context, installer) ?: return null
         val silent = if (installer.name.lowercase(Locale.ROOT).endsWith(".msi")) listOf("/qn") else listOf("-s")
         return sessionIntent(context, scope, listOf("--app", scope, "--dir", guest.substringBeforeLast('/'), "--", guest) + silent)
+    }
+
+    private val MISSING_DLL = Regex("""Library (\S+\.dll) \(which is needed by [^)]*mafia2\.exe"?\) not found""", RegexOption.IGNORE_CASE)
+
+    /** Why the game quit on its own, read from the newest Proton log written after [since]; null when nothing is recognised. */
+    fun exitReason(context: Context, since: Long): String? {
+        val log = logDir(context).listFiles()?.filter { it.isFile && it.name.endsWith(".log") && it.lastModified() >= since }
+            ?.maxByOrNull { it.lastModified() } ?: return null
+        val text = runCatching {
+            java.io.RandomAccessFile(log, "r").use { f ->
+                val n = minOf(f.length(), 4L shl 20)
+                f.seek(f.length() - n)
+                ByteArray(n.toInt()).also { f.readFully(it) }.toString(Charsets.UTF_8)
+            }
+        }.getOrNull() ?: return null
+        MISSING_DLL.find(text)?.let { m ->
+            val dll = m.groupValues[1]
+            return Lang.t("Игра не смогла стартовать: в папке pc нет файла $dll, без которого mafia2.exe не запускается. Верните его из своей копии игры.",
+                "The game could not start: $dll is missing from the pc folder, and mafia2.exe cannot run without it. Restore it from your copy of the game.")
+        }
+        if (text.contains("SteamAPI_Init() failed")) return Lang.t(
+            "Игра закрылась сама: её проверка Steam не нашла клиент Steam. Сборки со своим эмулятором Steam могут так не запускаться.",
+            "The game closed itself: its Steam check found no Steam client. Builds with their own Steam emulator may not start this way.")
+        return null
     }
 
     fun log(msg: String) = Log.i(TAG, msg)

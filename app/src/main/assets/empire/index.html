@@ -564,8 +564,15 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b
 
 /* ---------------- settings model ---------------- */
 const tier=()=>dev().tier;
-const defaults=()=>{const m=tier()==='low'?0:tier()==='high'?2:1;return {res:Math.min(m,1),fps:m===2?3:m===1?2:0,cpu:m===2?1:0,hud:0,driver:0,vsync:0,glyph:0,mode:m}};
-let cfg=Object.assign(defaults(),S.settings||{});
+// Bump PRESET_V whenever PRESETS change: saved settings from an older version are then reset to the new preset.
+const PRESETS=[{res:0,fps:0},{res:1,fps:1},{res:2,fps:2}],PRESET_V=2;
+const defaults=()=>{const m=tier()==='low'?0:1;return {res:PRESETS[m].res,fps:PRESETS[m].fps,cpu:1,hud:0,driver:0,vsync:0,glyph:0,mode:m,pv:PRESET_V}};
+function loadCfg(saved){
+  const c=Object.assign(defaults(),saved||{});
+  if((c.pv||0)<PRESET_V){const d=defaults();Object.assign(c,{res:d.res,fps:d.fps,cpu:d.cpu,mode:d.mode,pv:PRESET_V})}
+  else c.mode=PRESETS.findIndex(p=>p.res===c.res&&p.fps===c.fps);
+  return c}
+let cfg=loadCfg(S.settings);
 function saveCfg(){N.saveSettings(JSON.stringify(cfg))}
 
 /* ---------------- setup wizard ---------------- */
@@ -630,7 +637,7 @@ function fmtSize(b){if(!b)return '';const v=(b/1073741824).toFixed(1);return LAN
 
 /* ---------------- events from native ---------------- */
 window.onNative=(name,d)=>{
-  if(name==='resume'){S=d;cfg=Object.assign(defaults(),S.settings||{});if(curView==='setup'&&!busy){pickStep();drawWizard()}else if(curView==='home')drawHome();return}
+  if(name==='resume'){S=d;cfg=loadCfg(S.settings);if(curView==='setup'&&!busy){pickStep();drawWizard()}else if(curView==='home')drawHome();return}
   if(name==='searching'){busy='search';if(curView==='setup')drawWizard();return}
   if(name==='verifying'){busy='verify';if(wizStep<2)wizStep=2;if(curView==='setup')drawWizard();return}
   if(name==='game'){busy='';if(d===null){if(curView==='setup')drawWizard();return}game=d;S.game=d.root?d:S.game;
@@ -655,9 +662,9 @@ window.onNativeBack=()=>{
 let defs={},modes,resN=['540p','720p','900p','1080p'],fpsN=['30','45','60','80','90','∞'],cpuN;
 function makeText(){
   modes=[
-    {n:L('Батарея','Battery'),res:0,fps:0,note:L('540p и 30 кадров. Телефон меньше греется, батареи хватает дольше.','540p at 30 fps. The phone runs cooler and the battery lasts longer.')},
-    {n:L('Баланс','Balanced'),res:1,fps:1,note:L('720p и 45 кадров. Ровная картинка без перегрева.','720p at 45 fps. Smooth picture without overheating.')},
-    {n:L('Максимум','Maximum'),res:2,fps:4,note:L('900p и 90 кадров. Для флагманов, телефон заметно нагреется.','900p at 90 fps. For flagships; the phone will get noticeably warm.')}];
+    {n:L('Батарея','Battery'),...PRESETS[0],note:L('540p и 30 кадров. Телефон меньше греется, батареи хватает дольше.','540p at 30 fps. The phone runs cooler and the battery lasts longer.')},
+    {n:L('Баланс','Balanced'),...PRESETS[1],note:L('720p и 45 кадров. Ровная картинка без перегрева.','720p at 45 fps. Smooth picture without overheating.')},
+    {n:L('Максимум','Maximum'),...PRESETS[2],note:L('900p и 60 кадров. Для флагманов, телефон заметно нагреется.','900p at 60 fps. For flagships; the phone will get noticeably warm.')}];
   cpuN=[L('Надёжный','Safe'),L('Баланс','Balanced'),L('Скорость','Speed')];
   makeCats();makeDefs();
 }
@@ -783,7 +790,7 @@ function makeDefs(){defs={
   {id:'fire',n:L('Огонь','Fire'),k:L('ЛКМ','LMB'),x:87,y:71,s:21,pri:1},{id:'aim',n:L('Прицел','Aim'),k:L('ПКМ','RMB'),x:73.5,y:84,s:14},
   {id:'cover',n:L('Укрытие','Cover'),k:'Q',x:85,y:40,s:13},{id:'jump',n:L('Прыжок','Jump'),k:'Space',x:74.5,y:56,s:13},
   {id:'act',n:L('Действие','Action'),k:'E',x:63,y:46,s:12},{id:'melee',n:L('Ближний бой','Melee'),k:'F',x:62,y:74,s:12},
-  {id:'reload',n:L('Перезарядка','Reload'),k:'R',x:95,y:40,s:11},{id:'wheel',n:L('Оружие','Weapons'),k:L('Колесо','Wheel'),x:92,y:17,s:11},
+  {id:'reload',n:L('Перезарядка','Reload'),k:'R',x:95,y:40,s:11},
   {id:'run',n:L('Бег','Sprint'),k:'Shift',x:9,y:40,s:13},{id:'map',n:L('Карта','Map'),k:'Tab',x:7,y:11,s:9},{id:'pause',n:L('Пауза','Pause'),k:'Esc',x:13,y:11,s:9},{id:'crouch',n:L('Присесть','Crouch'),k:'Ctrl',x:20,y:40,s:12}],
  car:[
   {id:'gas',n:L('Газ','Gas'),k:'W',x:87,y:71,s:21,pri:1},{id:'brake',n:L('Тормоз','Brake'),k:'S',x:73.5,y:84,s:15},
@@ -799,7 +806,7 @@ const fresh=m=>clone(defs[m]).map(b=>({...b,sc:100}));
 const BTN_K=1; // keep in step with ControlsExporter.BUTTON_K
 const LAYOUT_V=4; // keep in step with LauncherActivity.LAYOUT_VERSION
 let lay={foot:fresh('foot'),car:fresh('car')},steer='stick';
-if(S.layout&&(S.layout.v||1)>=LAYOUT_V){try{for(const m of ['foot','car'])if(Array.isArray(S.layout[m])&&S.layout[m].length===defs[m].length)lay[m]=S.layout[m].map((b,i)=>({...defs[m][i],x:b.x,y:b.y,sc:b.sc||100}));steer=S.layout.steer==='btn'?'btn':'stick'}catch(e){}}
+if(S.layout&&(S.layout.v||1)>=LAYOUT_V){try{for(const m of ['foot','car'])if(Array.isArray(S.layout[m]))lay[m]=defs[m].map(d=>{const b=S.layout[m].find(x=>x.id===d.id);return b?{...d,x:b.x,y:b.y,sc:b.sc||100}:{...d,sc:100}});steer=S.layout.steer==='btn'?'btn':'stick'}catch(e){}}
 function saveLayout(){N.saveLayout(JSON.stringify({foot:lay.foot.map(b=>({id:b.id,x:b.x,y:b.y,s:b.s,sc:b.sc,steer:b.steer||0})),car:lay.car.map(b=>({id:b.id,x:b.x,y:b.y,s:b.s,sc:b.sc,steer:b.steer||0})),steer,v:LAYOUT_V}))}
 let cur='foot',sel=null;
 const scr=$('screen'),LY=$('layout'),pop=$('steerPop');
@@ -961,8 +968,9 @@ $('wGo').addEventListener('click',()=>{
 
 /* ---------------- start ---------------- */
 function start(){
-  cfg=Object.assign(defaults(),S.settings||{});
+  cfg=loadCfg(S.settings);
   if(!(cfg.driver<drv().length))cfg.driver=0;
+  saveCfg();
   if(needSetup()){pickStep();go('setup');drawWizard()}else go('home');
 }
 function boot(){
