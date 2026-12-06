@@ -3750,7 +3750,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
             steamSession = SessionState.mode == SessionService.MODE_STEAM,
             steamDesktopUi = SessionState.steamUi == "desktop",
         )) == com.droiddeck.launcher.input.TouchRouter.Route.TOUCHPAD
-        val mode = com.droiddeck.launcher.input.TouchGestureConfig.gamescopeRelativeMouse(wanted, mouseAttached(), touchpadRoute)
+        val mode = if (forceRelativeMouse) com.droiddeck.launcher.input.TouchGestureConfig.RELATIVE_MOUSE_ON
+            else com.droiddeck.launcher.input.TouchGestureConfig.gamescopeRelativeMouse(wanted, mouseAttached(), touchpadRoute)
         if (appliedRelativeMouseMode == mode) return
         val request = org.json.JSONObject()
             .put("kind", "exec")
@@ -6590,6 +6591,8 @@ class SessionActivity : ComponentActivity(), SurfaceHolder.Callback, com.droidde
         @JvmStatic var menuOverride: ((SessionActivity) -> Unit)? = null
         /** Set by a host app that draws its own loading screen over the session. */
         @JvmStatic var hideLoadingOverlay = false
+        /** Set by a host app whose game reads mouse look only as relative motion. */
+        @JvmStatic var forceRelativeMouse = false
         private const val BLUETOOTH_CONNECT = "android.permission.BLUETOOTH_CONNECT"
         private const val REQUEST_BLUETOOTH = 31
         const val EXTRA_LINK_TASK = "linkTask"

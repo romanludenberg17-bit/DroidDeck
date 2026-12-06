@@ -547,7 +547,12 @@ class InputSurfaceView(
 
         val adaptive get() = adaptive(element)
 
-        fun reach() = min(width, height) * if (classic(element)) CLASSIC_REACH else PANEL_REACH
+        private val zone = floating && element.id.startsWith("empire:")
+
+        /** A floating zone is larger than the stick it shows, so the ring keeps a fixed size and stays inside the zone. */
+        private fun radius() = if (zone) min(min(width, height) / 2f, ZONE_STICK_DP * density) else min(width, height) / 2f
+
+        fun reach() = if (zone) radius() else min(width, height) * if (classic(element)) CLASSIC_REACH else PANEL_REACH
 
         fun captures(x: Float, y: Float): Boolean {
             val cx = centreX()
@@ -557,18 +562,21 @@ class InputSurfaceView(
         }
 
         fun centreX() = when {
+            zone -> (width * ZONE_IDLE_X).coerceIn(radius(), width - radius())
             !classic(element) || width <= height -> width / 2f
             element.control == InputControl.LS -> width - height / 2f
             else -> height / 2f
         }
 
+        fun centreY() = if (zone) (height * ZONE_IDLE_Y).coerceIn(radius(), height - radius()) else height / 2f
+
         override fun onDraw(canvas: Canvas) {
             if (hideWhenIdle && !touching) return
             val cx = if (touching) originX else centreX()
-            val cy = if (touching) originY else height / 2f
+            val cy = if (touching) originY else centreY()
             val color = tint
             if (classic(element) && color != null) {
-                val radius = min(width, height) / 2f - 0.75f * density
+                val radius = radius() - 0.75f * density
                 drawCircle(canvas, cx, cy, radius,
                     if (touching) shade(color, 160, 1f) else shade(color, 60, 0.12f), if (touching) light(color, 230, 0.7f) else light(color, 150, 0.25f))
                 val knobRadius = radius * 0.46f
@@ -602,8 +610,8 @@ class InputSurfaceView(
                     downX = event.x
                     downY = event.y
                     travel = 0f
-                    originX = if (floating) event.x else centreX()
-                    originY = if (floating) event.y else height / 2f
+                    originX = if (!floating) centreX() else if (zone) event.x.coerceIn(radius(), width - radius()) else event.x
+                    originY = if (!floating) centreY() else if (zone) event.y.coerceIn(radius(), height - radius()) else event.y
                     touching = true
                     feedback(this, HapticFeedbackConstants.VIRTUAL_KEY)
                     if (lastUp != 0L && event.eventTime - lastUp < CLICK_MS) setClick(true)
@@ -716,6 +724,9 @@ class InputSurfaceView(
         private const val CLICK_MS = 300L
         private const val STICK_TAP_MS = 200L
         private const val CLASSIC_REACH = 0.5f
+        private const val ZONE_STICK_DP = 62f
+        private const val ZONE_IDLE_X = 0.4f
+        private const val ZONE_IDLE_Y = 0.45f
         private const val PANEL_REACH = 0.30f
         private const val HIT_SLACK = 0.25f
         private const val ADAPTIVE_CLEARANCE_PX = 5f

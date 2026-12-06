@@ -48,6 +48,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         kind = what
         SessionState.firstFrameSeen = false
         SessionActivity.hideLoadingOverlay = true
+        SessionActivity.forceRelativeMouse = what == Kind.GAME
         com.droiddeck.launcher.session.SessionService.ignoreGuestSteamLaunch = true
         com.droiddeck.launcher.session.SessionService.stretchGame = true
         SessionState.takeRelaunch()
@@ -58,6 +59,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
     private fun end() {
         kind = null
         SessionActivity.hideLoadingOverlay = false
+        SessionActivity.forceRelativeMouse = false
         com.droiddeck.launcher.session.SessionService.ignoreGuestSteamLaunch = false
         com.droiddeck.launcher.session.SessionService.stretchGame = false
         SessionActivity.menuOverride = null
@@ -92,6 +94,8 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
     private const val NEON = 0xFFFF3B4A.toInt()
     private const val LINE = 0x2EFFFFFF
     private const val CHIP = 0x990D171B.toInt()
+    private const val GOOD = 0xFF3DDC84.toInt()
+    private const val FAIR = 0xFFFFC14D.toInt()
     private const val WATCHDOG_MS = 4 * 60_000L
     private const val END_GRACE_MS = 2_000L
 
@@ -109,8 +113,14 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         private val pauseButton = text(16f, INK)
         private val controlRow = LinearLayout(activity)
         private val fpsRow = LinearLayout(activity)
-        private val stats = text(12f, INK, bold = true)
-        private val detailedHud = EmpirePrefs.settings(activity).optInt("hud", 0) == 2
+        private val fpsChip = LinearLayout(activity)
+        private val fpsDot = View(activity)
+        private val fpsValue = text(15f, INK, bold = true)
+        private val fpsDetail = text(11f, MUTE)
+        private val hud = EmpirePrefs.settings(activity).optInt("hud", 0)
+        @Volatile private var statsLine = ""
+        private var fpsFrames = -1L
+        private var fpsAt = 0L
         @Volatile private var alive = true
         private var sawRunning = false
         private var sawFrame = false
@@ -151,7 +161,6 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             buildLoading()
             buildChips()
             buildMenu()
-            buildStats()
             (activity.window.decorView as ViewGroup).addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             tick.run()
         }
@@ -206,6 +215,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
                 isClickable = true
                 setOnClickListener { openMenu() }
             }
+            buildFps()
             chips.addView(chip)
             chips.addView(menuChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8f) })
             chips.visibility = View.GONE
@@ -214,27 +224,56 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             updateChip()
         }
 
-        /** CPU and memory line for the detailed counter; DXVK's own HUD shows the frame rate. */
-        private fun buildStats() {
-            stats.setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
-            stats.background = round(CHIP, 12f, LINE)
-            stats.visibility = View.GONE
-            root.addView(stats, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(6f) })
-            if (!detailedHud) return
+        /** The frame counter chip: frames the game presented to DroidDeck's compositor, plus CPU and memory when detailed. */
+        private fun buildFps() {
+            fpsChip.orientation = LinearLayout.HORIZONTAL
+            fpsChip.gravity = Gravity.CENTER_VERTICAL
+            fpsChip.setPadding(dp(12f), dp(5f), dp(14f), dp(5f))
+            fpsChip.background = round(CHIP, 16f, LINE)
+            fpsDot.background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(GOOD) }
+            fpsChip.addView(fpsDot, LinearLayout.LayoutParams(dp(8f), dp(8f)).apply { rightMargin = dp(8f) })
+            fpsValue.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+            fpsValue.text = "--"
+            fpsChip.addView(fpsValue)
+            fpsChip.addView(text(10f, MUTE, bold = true).apply { text = "FPS"; letterSpacing = .08f },
+                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(4f) })
+            if (hud == 2) {
+                fpsChip.addView(View(activity).apply { setBackgroundColor(LINE) }, LinearLayout.LayoutParams(dp(1f), dp(14f)).apply { leftMargin = dp(10f); rightMargin = dp(10f) })
+                fpsDetail.typeface = Typeface.MONOSPACE
+                fpsChip.addView(fpsDetail)
+            }
+            fpsChip.visibility = if (hud == 0) View.GONE else View.VISIBLE
+            chips.addView(fpsChip, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(8f) })
+            if (hud != 2) return
             Thread({
                 val cpu = CpuLoad()
                 while (alive) {
                     val load = cpu.sample()
                     val mem = com.droiddeck.launcher.session.MemoryReadout.device()
-                    val line = listOfNotNull(
+                    statsLine = listOfNotNull(
                         load?.let { Lang.t("ЦП", "CPU") + " $it%" },
-                        mem?.let { Lang.t("ОЗУ", "RAM") + " ${com.droiddeck.launcher.session.MemoryReadout.gb(it.usedKb)}/${com.droiddeck.launcher.session.MemoryReadout.gb(it.totalKb)} " + Lang.t("ГБ", "GB") },
-                    ).joinToString("   ")
-                    ui.post { stats.text = line }
+                        mem?.let { Lang.t("ОЗУ", "RAM") + " ${com.droiddeck.launcher.session.MemoryReadout.gb(it.usedKb)}/${com.droiddeck.launcher.session.MemoryReadout.gb(it.totalKb)}" },
+                    ).joinToString("  ")
                     try { Thread.sleep(1000) } catch (e: InterruptedException) { break }
                 }
             }, "empire-stats").apply { isDaemon = true; start() }
+        }
+
+        private fun updateFps() {
+            if (hud == 0) return
+            val now = System.nanoTime()
+            val frames = com.droiddeck.launcher.wayland.WaylandCompositor.gameFrameCount()
+            if (fpsFrames < 0 || frames < fpsFrames) { fpsFrames = frames; fpsAt = now; return }
+            val elapsed = now - fpsAt
+            if (elapsed < 500_000_000L) return
+            val fps = ((frames - fpsFrames) * 1e9 / elapsed).toFloat()
+            fpsFrames = frames; fpsAt = now
+            fpsValue.text = String.format(java.util.Locale.US, "%3d", kotlin.math.round(fps).toInt())
+            (fpsDot.background as? GradientDrawable)?.setColor(when { fps >= 50f -> GOOD; fps >= 28f -> FAIR; else -> NEON })
+            if (hud == 2) {
+                val ms = if (fps > 0.5f) String.format(java.util.Locale.US, "%.1f ms", 1000f / fps) else "-- ms"
+                fpsDetail.text = listOf(ms, statsLine).filter { it.isNotEmpty() }.joinToString("  ")
+            }
         }
 
         private fun buildMenu() {
@@ -373,8 +412,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             val showGame = kind == Kind.GAME && sawFrame
             loading.visibility = if (showGame) View.GONE else View.VISIBLE
             chips.visibility = if (showGame) View.VISIBLE else View.GONE
-            stats.visibility = if (showGame && detailedHud && stats.text.isNotEmpty()) View.VISIBLE else View.GONE
-            if (showGame) return
+            if (showGame) { updateFps(); return }
             if (snap != null) {
                 if (!watchdogShown) step.text = snap.step
                 if (snap.percent in 0..100) { bar.isIndeterminate = false; bar.progress = snap.percent } else bar.isIndeterminate = true

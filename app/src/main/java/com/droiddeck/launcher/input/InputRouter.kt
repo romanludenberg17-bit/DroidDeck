@@ -82,7 +82,7 @@ class InputRouter(private val output: InputOutput) {
         var scroll = 0f
         var horizontalScroll = 0f
         for (channel in channels) {
-            if (channel.blocked || channel.control.isTrackpad) continue
+            if (channel.blocked || channel.control.isTrackpad || channel.control.dimensions == 1) continue
             val cx = if (abs(channel.x) > 0.12f) channel.x else 0f
             val cy = if (abs(channel.y) > 0.12f) channel.y else 0f
             when (val action = channel.action) {
@@ -204,7 +204,14 @@ class InputRouter(private val output: InputOutput) {
                     } else requestMotion()
                 }
                 is InputAction.Scroll -> {
-                    if (control.isTrackpad) {
+                    if (control.dimensions == 1) {
+                        val down = maxOf(abs(x), abs(y)) > if (held) 0.35f else 0.55f
+                        if (held != down) {
+                            held = down
+                            // A button turns the wheel one notch per press; the sign of speed picks the direction.
+                            if (down) { val step = if (a.speed < 0f) -1 else 1; if (a.horizontal) output.scrollHorizontal(step) else output.scroll(step) }
+                        }
+                    } else if (control.isTrackpad) {
                         if (contact && oldContact) {
                             if (a.horizontal) horizontalWheel -= (x - oldX) * a.speed else wheel += (y - oldY) * a.speed
                             flushWheel()

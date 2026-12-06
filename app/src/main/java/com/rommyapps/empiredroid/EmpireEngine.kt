@@ -108,12 +108,11 @@ object EmpireEngine {
         config = GameEnvironment.withGameResolution(config, scope, GameResolution.Fixed(w, h))
         val vsync = s.optInt("vsync", 0) == 1
         val dxvk = "d3d9.presentInterval = ${if (vsync) 1 else 0}"
-        val hud = when (s.optInt("hud", 0)) { 1 -> "fps"; 2 -> "fps,frametimes"; else -> null }
         SessionPrefs.setHudEnabled(context, false)
         SessionPrefs.setMemoryHud(context, SessionPrefs.MEMORY_HUD_OFF)
         val values = mapOf(
             "DXVK_CONFIG" to dxvk,
-            "DXVK_HUD" to hud,
+            "DXVK_HUD" to null,
             "DXVK_LOG_PATH" to LOG_GUEST,
             "DXVK_LOG_LEVEL" to "warn",
             "PROTON_LOG" to "1",

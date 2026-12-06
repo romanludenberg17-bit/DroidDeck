@@ -40,6 +40,7 @@ object EmpireControls {
         "exit" to InputAction.Keys(listOf(18)), "limit" to InputAction.Keys(listOf(29)),
         "lights" to InputAction.Keys(listOf(38)), "radio" to InputAction.Keys(listOf(19)),
         "left" to InputAction.Keys(listOf(A)), "right" to InputAction.Keys(listOf(D)),
+        "wnext" to InputAction.Scroll(1f), "wprev" to InputAction.Scroll(-1f),
     )
     private fun name(id: String) = if (Lang.english) EN_NAMES[id] ?: id else NAMES[id] ?: id
 
@@ -48,17 +49,17 @@ object EmpireControls {
         "melee" to "Melee", "reload" to "Reload", "run" to "Sprint", "map" to "Map",
         "pause" to "Pause", "crouch" to "Crouch", "gas" to "Gas", "brake" to "Brake", "hand" to "Handbrake",
         "horn" to "Horn", "exit" to "Exit car", "limit" to "Limiter", "lights" to "Lights", "radio" to "Radio",
-        "left" to "Left", "right" to "Right",
+        "left" to "Left", "right" to "Right", "wnext" to "Next weapon", "wprev" to "Previous weapon",
     )
     private val NAMES = mapOf(
         "fire" to "Огонь", "aim" to "Прицел", "cover" to "Укрытие", "jump" to "Прыжок", "act" to "Действие",
         "melee" to "Удар", "reload" to "Перезарядка", "run" to "Бег", "map" to "Карта",
         "pause" to "Пауза", "crouch" to "Присесть", "gas" to "Газ", "brake" to "Тормоз", "hand" to "Ручник",
         "horn" to "Гудок", "exit" to "Выйти", "limit" to "Лимит", "lights" to "Фары", "radio" to "Радио",
-        "left" to "Влево", "right" to "Вправо",
+        "left" to "Влево", "right" to "Вправо", "wnext" to "След. оружие", "wprev" to "Пред. оружие",
     )
 
-    internal const val DEF_FOOT = """[{"id":"fire","x":87,"y":71,"s":21},{"id":"aim","x":73.5,"y":84,"s":14},{"id":"cover","x":85,"y":40,"s":13},{"id":"jump","x":74.5,"y":56,"s":13},{"id":"act","x":63,"y":46,"s":12},{"id":"melee","x":62,"y":74,"s":12},{"id":"reload","x":95,"y":40,"s":11},{"id":"run","x":9,"y":40,"s":13},{"id":"map","x":7,"y":11,"s":9},{"id":"pause","x":13,"y":11,"s":9},{"id":"crouch","x":20,"y":40,"s":12}]"""
+    internal const val DEF_FOOT = """[{"id":"fire","x":87,"y":71,"s":21},{"id":"aim","x":73.5,"y":84,"s":14},{"id":"cover","x":85,"y":40,"s":13},{"id":"jump","x":74.5,"y":56,"s":13},{"id":"act","x":63,"y":46,"s":12},{"id":"melee","x":62,"y":74,"s":12},{"id":"reload","x":95,"y":40,"s":11},{"id":"wnext","x":94,"y":17,"s":11},{"id":"wprev","x":84.5,"y":17,"s":10},{"id":"run","x":9,"y":40,"s":13},{"id":"map","x":7,"y":11,"s":9},{"id":"pause","x":13,"y":11,"s":9},{"id":"crouch","x":20,"y":40,"s":12}]"""
     internal const val DEF_CAR = """[{"id":"gas","x":87,"y":71,"s":21},{"id":"brake","x":73.5,"y":84,"s":15},{"id":"hand","x":74.5,"y":56,"s":13},{"id":"horn","x":85,"y":40,"s":12},{"id":"exit","x":63,"y":46,"s":12},{"id":"limit","x":95,"y":40,"s":10.5},{"id":"lights","x":92,"y":17,"s":10.5},{"id":"radio","x":62,"y":74,"s":11},{"id":"map","x":7,"y":11,"s":9},{"id":"pause","x":13,"y":11,"s":9},{"id":"left","x":9,"y":74,"s":20,"steer":1},{"id":"right","x":24,"y":74,"s":20,"steer":1}]"""
 
     /** Rebuilds both profiles from the saved editor layout and selects [active] for games. */
@@ -69,10 +70,19 @@ object EmpireControls {
         val saved = runCatching { JSONObject(layoutJson ?: "{}") }.getOrDefault(JSONObject())
         val fresh = saved.optInt("v", 1) < LAYOUT_VERSION
         val steer = saved.optString("steer", "stick")
-        val foot = (if (fresh) null else saved.optJSONArray("foot"))?.takeIf { it.length() > 0 } ?: JSONArray(DEF_FOOT)
-        val car = (if (fresh) null else saved.optJSONArray("car"))?.takeIf { it.length() > 0 } ?: JSONArray(DEF_CAR)
+        val foot = withMissing((if (fresh) null else saved.optJSONArray("foot"))?.takeIf { it.length() > 0 }, DEF_FOOT)
+        val car = withMissing((if (fresh) null else saved.optJSONArray("car"))?.takeIf { it.length() > 0 }, DEF_CAR)
         runCatching { copyIcons(context) }.onFailure { Log.w("EmpireControls", "icons", it) }
         runCatching { build(context, foot, car, steer, aspect, active, look) }.onFailure { Log.w("EmpireControls", "prepare", it) }
+    }
+
+    /** Buttons added in later versions keep their default place in a layout saved before them. */
+    private fun withMissing(saved: JSONArray?, defaults: String): JSONArray {
+        val def = JSONArray(defaults)
+        if (saved == null) return def
+        val have = (0 until saved.length()).mapNotNull { saved.optJSONObject(it)?.optString("id") }.toSet()
+        for (i in 0 until def.length()) def.optJSONObject(i)?.takeIf { it.optString("id") !in have }?.let { saved.put(it) }
+        return saved
     }
 
     internal fun build(context: Context, foot: JSONArray, car: JSONArray, steer: String, aspect: Float, active: String, look: Int = 2) {
@@ -116,10 +126,10 @@ object EmpireControls {
             kind = InputElementKind.TRACKPAD, name = if (Lang.english) "Camera" else "Камера", opacity = .01f, showLabel = false).bounded()
         actions["empire:look"] = InputAction.Pointer(lookSpeed)
         if (stick) {
-            val size = .34f
-            elements += InputSurfaceElement(InputControl.LS, .15f - size * k / 2, .71f - size / 2, size * k, size,
+            // A floating zone over the lower left: the stick appears under the thumb wherever it lands.
+            elements += InputSurfaceElement(InputControl.LS, 0f, .47f, .38f, .53f,
                 id = "empire:move", name = if (Lang.english) "Move" else "Движение", buttonShape = InputButtonShape.CIRCLE, showLabel = false,
-                floating = false).bounded()
+                floating = true).bounded()
             actions["empire:move"] = InputAction.Directions(W, D, S, A)
         }
         for (i in 0 until buttons.length()) {

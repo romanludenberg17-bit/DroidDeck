@@ -112,6 +112,7 @@ internal fun InputAction.validFor(control: InputControl): Boolean = when (this) 
     is InputAction.MouseButton -> code in 272..276
     is InputAction.Directions -> control.dimensions == 2 && listOf(up, right, down, left).all { it in 0..255 } && (diagonals == null || diagonals.size == 4 && diagonals.all { it in 0..255 })
     is InputAction.Pointer -> control.dimensions == 2 && speed.isFinite() && speed in 100f..3000f
-    is InputAction.Scroll -> control.dimensions == 2 && speed.isFinite() && speed in 1f..60f
+    is InputAction.Scroll -> speed.isFinite() && if (control.dimensions == 2) speed in 1f..60f
+        else control.dimensions == 1 && kotlin.math.abs(speed) in 1f..60f
     else -> true
 }
