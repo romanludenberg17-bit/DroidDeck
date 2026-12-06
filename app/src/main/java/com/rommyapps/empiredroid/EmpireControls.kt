@@ -118,7 +118,8 @@ object EmpireControls {
         if (stick) {
             val size = .34f
             elements += InputSurfaceElement(InputControl.LS, .15f - size * k / 2, .71f - size / 2, size * k, size,
-                id = "empire:move", name = if (Lang.english) "Move" else "Движение", buttonShape = InputButtonShape.CIRCLE, showLabel = false).bounded()
+                id = "empire:move", name = if (Lang.english) "Move" else "Движение", buttonShape = InputButtonShape.CIRCLE, showLabel = false,
+                floating = false).bounded()
             actions["empire:move"] = InputAction.Directions(W, D, S, A)
         }
         for (i in 0 until buttons.length()) {
