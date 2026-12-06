@@ -56,6 +56,7 @@ object EmpireEngine {
      */
     fun target(context: Context, exe: File): Target {
         val app = context.applicationContext
+        ensureSteamAppId(exe.parentFile)
         val game = when (val r = AddedGames.addExe(app, exe)) {
             is AddedGames.AddResult.Added -> r.game
             is AddedGames.AddResult.Existing -> r.game
@@ -130,6 +131,13 @@ object EmpireEngine {
     fun exeOf(root: File): File? {
         val pc = GameLocator.findChild(root, "pc") ?: return null
         return GameLocator.findChild(pc, GameLocator.EXE)
+    }
+
+    /** Without steam_appid.txt next to steam_api.dll, SteamAPI_RestartAppIfNecessary asks for Steam and the game quits. */
+    private fun ensureSteamAppId(pc: File?) {
+        pc ?: return
+        if (GameLocator.findChild(pc, "steam_api.dll") == null || GameLocator.findChild(pc, "steam_appid.txt") != null) return
+        runCatching { File(pc, "steam_appid.txt").writeText("50130") }
     }
 
     fun physxInstalled(context: Context, scope: String = currentScope(context)): Boolean {

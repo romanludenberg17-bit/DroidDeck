@@ -48,6 +48,8 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         kind = what
         SessionState.firstFrameSeen = false
         SessionActivity.hideLoadingOverlay = true
+        com.droiddeck.launcher.session.SessionService.ignoreGuestSteamLaunch = true
+        SessionState.takeRelaunch()
         com.droiddeck.launcher.input.OnScreenControls.quickToggleHidden = true
         SessionActivity.menuOverride = { a -> overlay?.takeIf { it.activity === a }?.openMenu() }
     }
@@ -55,6 +57,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
     private fun end() {
         kind = null
         SessionActivity.hideLoadingOverlay = false
+        com.droiddeck.launcher.session.SessionService.ignoreGuestSteamLaunch = false
         SessionActivity.menuOverride = null
         com.droiddeck.launcher.input.OnScreenControls.quickToggleHidden = false
     }

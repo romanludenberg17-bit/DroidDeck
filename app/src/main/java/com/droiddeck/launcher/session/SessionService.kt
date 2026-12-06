@@ -1912,6 +1912,7 @@ class SessionService : Service() {
                 val file = File(dir, path)
                 val text = try { file.readText() } catch (e: Exception) { return }
                 file.delete()
+                if (ignoreGuestSteamLaunch) { Log.i(TAG, "ignored a Steam launch request from the session"); return }
                 var ui = "desktop"
                 var url = ""
                 var session = MODE_STEAM
@@ -2576,6 +2577,9 @@ class SessionService : Service() {
     }
 
     companion object {
+        /** Set by a front end whose sessions never hand over to Steam, such as one game run straight through Proton. */
+        @Volatile @JvmStatic var ignoreGuestSteamLaunch = false
+
         private const val TAG = "SessionService"
         private const val TRACER_NICE = -6
         private const val MIC_RELEASE_TIMEOUT_MS = 5_000L
