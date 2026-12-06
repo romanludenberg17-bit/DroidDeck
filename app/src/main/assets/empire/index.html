@@ -566,7 +566,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b
 const tier=()=>dev().tier;
 // Bump PRESET_V whenever PRESETS change: saved settings from an older version are then reset to the new preset.
 const PRESETS=[{res:0,fps:0},{res:1,fps:1},{res:2,fps:2}],PRESET_V=2;
-const defaults=()=>{const m=tier()==='low'?0:1;return {res:PRESETS[m].res,fps:PRESETS[m].fps,cpu:1,hud:0,driver:0,vsync:0,glyph:0,mode:m,pv:PRESET_V}};
+const defaults=()=>{const m=tier()==='low'?0:1;return {res:PRESETS[m].res,fps:PRESETS[m].fps,cpu:1,hud:0,driver:0,vsync:0,glyph:0,look:2,mode:m,pv:PRESET_V}};
 function loadCfg(saved){
   const c=Object.assign(defaults(),saved||{});
   if((c.pv||0)<PRESET_V){const d=defaults();Object.assign(c,{res:d.res,fps:d.fps,cpu:d.cpu,mode:d.mode,pv:PRESET_V})}
@@ -718,6 +718,7 @@ function makeCats(){cats=[
   {k:L('Драйвер видеочипа','Graphics driver'),key:'driver',v:drv(),imp:4,lock:()=>drv().length<2,h:L('«Авто» — драйвер, который сам подбирает движок: на Adreno это свежий DD-Turnip (включая Adreno 8xx), на Mali — открытый драйвер или Venus, на Xclipse и PowerVR — драйвер прошивки. Остальные пункты — запасные пути для вашего чипа. Если игра не выведет картинку, лаунчер сам переключится на следующий вариант.','Auto picks the engine by itself: a fresh DD-Turnip on Adreno (including Adreno 8xx), the open driver or Venus on Mali, the firmware driver on Xclipse and PowerVR. The other entries are fallbacks for your chip. If the game shows no picture, the launcher switches to the next one by itself.'),rec:()=>drv()[0]}]},
  {id:'pad',n:L('Контроллер','Controller'),ico:'i-pad',rows:[
   {k:L('Контроллер','Controller'),path:'',live:1,h:L('Подключите геймпад по Bluetooth или USB. Поддерживаются Xbox, DualShock 4, DualSense, 8BitDo и любые с режимом XInput. Когда геймпад подключён, лаунчером тоже можно управлять с него.','Connect a gamepad over Bluetooth or USB. Xbox, DualShock 4, DualSense, 8BitDo and any XInput pad work. With a gamepad connected you can drive the launcher with it too.')},
+  {k:L('Чувствительность камеры','Camera sensitivity'),key:'look',v:[L('Низкая','Low'),L('Ниже средней','Below medium'),L('Средняя','Medium'),L('Выше средней','Above medium'),L('Высокая','High')],imp:0,h:L('Насколько быстро поворачивается камера, когда ведёте пальцем по правой части экрана.','How fast the camera turns when you swipe across the right side of the screen.')},
   {k:L('Значки кнопок','Button glyphs'),key:'glyph',v:['Xbox','PlayStation','Nintendo'],imp:0,h:L('Какие обозначения кнопок показывать на схеме.','Which button labels the diagram shows.')}]},
  {id:'sys',n:L('Об игре','About'),ico:'i-info',rows:[
   {k:L('Язык','Language'),path:()=>LANG==='en'?'English':'Русский',act:'lang',h:L('Язык лаунчера и подсказок в игре. Нажмите, чтобы переключить.','The language of the launcher and in-game hints. Tap to switch.')},

@@ -276,7 +276,7 @@ class EmpireActivity : Activity() {
                 val finishInstall: (String) -> Unit = { status ->
                     prefs.edit().putString(EmpirePrefs.DRIVER_APPLIED, EmpirePrefs.settings(this).optInt("driver", 0).toString()).apply()
                     bg(failed) {
-                        runCatching { EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect()) }
+                        runCatching { EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect(), EmpirePrefs.settings(this).optInt("look", 2)) }
                             .onFailure { Log.w(TAG, "controls", it) }
                         busy = false
                         emit("install", JSONObject().put("p", 100).put("s", status.ifEmpty { Lang.t("Готово", "Done") }))
@@ -344,7 +344,7 @@ class EmpireActivity : Activity() {
         val target = EmpireEngine.target(this, exe)
         val (w, h) = screenSize()
         EmpireEngine.applySettings(this, target, settings, w, h)
-        EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect())
+        EmpireControls.prepare(this, prefs.getString(EmpirePrefs.LAYOUT, null), screenAspect(), EmpirePrefs.settings(this).optInt("look", 2))
         if (!EmpireEngine.physxInstalled(this, target.scope)) {
             val installer = EmpireEngine.findPhysxInstaller(root)
             if (installer == null) {

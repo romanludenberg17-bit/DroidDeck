@@ -197,7 +197,8 @@ class InputSurfaceView(
             val source = pad?.let { InputSurfaceSource(it, inputRole, element).also { s -> elementSources += s } }
             canvas.addView(when (element.kind) {
                 InputElementKind.STICK -> StickView(context, element, source, element.floating, element.hideWhenIdle && pad != null)
-                InputElementKind.TRACKPAD -> TrackpadView(context, element.control == InputControl.RIGHT_PAD, captioned = element.showLabel, source = source)
+                InputElementKind.TRACKPAD -> TrackpadView(context, element.control == InputControl.RIGHT_PAD, captioned = element.showLabel, source = source,
+                    swipe = element.id.startsWith("empire:"))
                 InputElementKind.DPAD -> DirectionPad(context, element, source)
                 else -> HoldButton(context, element, source)
             }.apply { tag = element; contentDescription = element.name; styleElement(this); source?.onStateChanged = { postInvalidate() } })
@@ -399,7 +400,37 @@ class InputSurfaceView(
     }
 
     private inner class TrackpadView(context: Context, private val right: Boolean, private val captioned: Boolean = true,
-        private val source: InputSurfaceSource? = null) : Surface(context) {
+        private val source: InputSurfaceSource? = null, private val swipe: Boolean = false) : Surface(context) {
+        private var swipeId = -1
+        private var swipeX = 0f
+        private var swipeY = 0f
+
+        /** Camera look: the finger's movement in screen pixels, the same on both axes and not stopped at the pad's edge. */
+        private fun onSwipe(event: MotionEvent): Boolean {
+            val src = source ?: return true
+            val unit = 160f * density
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    swipeId = event.getPointerId(0); swipeX = event.getX(0); swipeY = event.getY(0)
+                    src.gestureContact(true)
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val i = event.findPointerIndex(swipeId)
+                    if (i >= 0) {
+                        val x = event.getX(i); val y = event.getY(i)
+                        src.pointerDelta((x - swipeX) / unit, (y - swipeY) / unit)
+                        swipeX = x; swipeY = y
+                    }
+                }
+                MotionEvent.ACTION_POINTER_UP -> if (event.getPointerId(event.actionIndex) == swipeId) {
+                    val next = if (event.actionIndex == 0) 1 else 0
+                    swipeId = event.getPointerId(next); swipeX = event.getX(next); swipeY = event.getY(next)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { swipeId = -1; src.gestureContact(false) }
+            }
+            return true
+        }
+
         private var gestureX = 0f
         private var gestureY = 0f
         private val mouse = TouchpadGestures(ViewConfiguration.get(context).scaledTouchSlop.toFloat(), object : PointerGestures.Listener {
@@ -443,6 +474,7 @@ class InputSurfaceView(
 
         @SuppressLint("ClickableViewAccessibility")
         override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (swipe) return onSwipe(event)
             if (source?.mouseGestures == true) {
                 if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                     gestureX = 0f; gestureY = 0f; mouse.place(0f, 0f)

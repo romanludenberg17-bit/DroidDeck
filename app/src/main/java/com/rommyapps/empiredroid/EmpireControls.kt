@@ -62,20 +62,24 @@ object EmpireControls {
     internal const val DEF_CAR = """[{"id":"gas","x":87,"y":71,"s":21},{"id":"brake","x":73.5,"y":84,"s":15},{"id":"hand","x":74.5,"y":56,"s":13},{"id":"horn","x":85,"y":40,"s":12},{"id":"exit","x":63,"y":46,"s":12},{"id":"limit","x":95,"y":40,"s":10.5},{"id":"lights","x":92,"y":17,"s":10.5},{"id":"radio","x":62,"y":74,"s":11},{"id":"map","x":7,"y":11,"s":9},{"id":"pause","x":13,"y":11,"s":9},{"id":"left","x":9,"y":74,"s":20,"steer":1},{"id":"right","x":24,"y":74,"s":20,"steer":1}]"""
 
     /** Rebuilds both profiles from the saved editor layout and selects [active] for games. */
-    fun prepare(context: Context, layoutJson: String?, aspect: Float, active: String = FOOT) {
+    /** Mouse counts per inch of swipe on the camera area, by the launcher's sensitivity setting. */
+    val LOOK_SPEED = floatArrayOf(300f, 450f, 650f, 900f, 1200f)
+
+    fun prepare(context: Context, layoutJson: String?, aspect: Float, look: Int = 2, active: String = FOOT) {
         val saved = runCatching { JSONObject(layoutJson ?: "{}") }.getOrDefault(JSONObject())
         val fresh = saved.optInt("v", 1) < LAYOUT_VERSION
         val steer = saved.optString("steer", "stick")
         val foot = (if (fresh) null else saved.optJSONArray("foot"))?.takeIf { it.length() > 0 } ?: JSONArray(DEF_FOOT)
         val car = (if (fresh) null else saved.optJSONArray("car"))?.takeIf { it.length() > 0 } ?: JSONArray(DEF_CAR)
         runCatching { copyIcons(context) }.onFailure { Log.w("EmpireControls", "icons", it) }
-        runCatching { build(context, foot, car, steer, aspect, active) }.onFailure { Log.w("EmpireControls", "prepare", it) }
+        runCatching { build(context, foot, car, steer, aspect, active, look) }.onFailure { Log.w("EmpireControls", "prepare", it) }
     }
 
-    internal fun build(context: Context, foot: JSONArray, car: JSONArray, steer: String, aspect: Float, active: String) {
+    internal fun build(context: Context, foot: JSONArray, car: JSONArray, steer: String, aspect: Float, active: String, look: Int = 2) {
+        val speed = LOOK_SPEED[look.coerceIn(0, LOOK_SPEED.size - 1)]
         InputLibraries.update(context) { library ->
-            var lib = install(library, FOOT, "Mafia II · Пешком", foot, true, aspect)
-            lib = install(lib, CAR, "Mafia II · За рулём", car, steer != "btn", aspect)
+            var lib = install(library, FOOT, "Mafia II · Пешком", foot, true, aspect, speed)
+            lib = install(lib, CAR, "Mafia II · За рулём", car, steer != "btn", aspect, speed)
             lib.selectProfile(false, active)
         }
     }
@@ -101,15 +105,16 @@ object EmpireControls {
 
     fun active(context: Context): String? = runCatching { InputLibraries.read(context).activeId(false) }.getOrNull()
 
-    private fun install(library: InputLibrary, id: String, name: String, buttons: JSONArray, stick: Boolean, aspect: Float): InputLibrary {
+    private fun install(library: InputLibrary, id: String, name: String, buttons: JSONArray, stick: Boolean, aspect: Float, lookSpeed: Float): InputLibrary {
         var lib = library
         if (lib.profiles.none { it.id == id }) lib = lib.duplicateProfile(InputProfile.GAME, name, id)
         val elements = ArrayList<InputSurfaceElement>()
         val actions = LinkedHashMap<String, InputAction>()
         val k = if (aspect > 0f) 1f / aspect else 9f / 20f
-        elements += InputSurfaceElement(InputControl.LEFT_PAD, .30f, .18f, .40f, .52f, id = "empire:look",
+        // First in the list, so every button and the stick sit above it and keep their own touches.
+        elements += InputSurfaceElement(InputControl.LEFT_PAD, .30f, 0f, .70f, 1f, id = "empire:look",
             kind = InputElementKind.TRACKPAD, name = if (Lang.english) "Camera" else "Камера", opacity = .01f, showLabel = false).bounded()
-        actions["empire:look"] = InputAction.Pointer(900f)
+        actions["empire:look"] = InputAction.Pointer(lookSpeed)
         if (stick) {
             val size = .34f
             elements += InputSurfaceElement(InputControl.LS, .15f - size * k / 2, .71f - size / 2, size * k, size,
