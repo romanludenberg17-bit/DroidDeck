@@ -49,6 +49,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         SessionState.firstFrameSeen = false
         SessionActivity.hideLoadingOverlay = true
         com.droiddeck.launcher.session.SessionService.ignoreGuestSteamLaunch = true
+        com.droiddeck.launcher.session.SessionService.stretchGame = true
         SessionState.takeRelaunch()
         com.droiddeck.launcher.input.OnScreenControls.quickToggleHidden = true
         SessionActivity.menuOverride = { a -> overlay?.takeIf { it.activity === a }?.openMenu() }
@@ -58,6 +59,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         kind = null
         SessionActivity.hideLoadingOverlay = false
         com.droiddeck.launcher.session.SessionService.ignoreGuestSteamLaunch = false
+        com.droiddeck.launcher.session.SessionService.stretchGame = false
         SessionActivity.menuOverride = null
         com.droiddeck.launcher.input.OnScreenControls.quickToggleHidden = false
     }
@@ -107,6 +109,9 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
         private val pauseButton = text(16f, INK)
         private val controlRow = LinearLayout(activity)
         private val fpsRow = LinearLayout(activity)
+        private val stats = text(12f, INK, bold = true)
+        private val detailedHud = EmpirePrefs.settings(activity).optInt("hud", 0) == 2
+        @Volatile private var alive = true
         private var sawRunning = false
         private var sawFrame = false
         private var startedAt = 0L
@@ -146,11 +151,13 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             buildLoading()
             buildChips()
             buildMenu()
+            buildStats()
             (activity.window.decorView as ViewGroup).addView(root, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
             tick.run()
         }
 
         fun stop() {
+            alive = false
             ui.removeCallbacks(tick)
             (root.parent as? ViewGroup)?.removeView(root)
         }
@@ -205,6 +212,29 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             root.addView(chips, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(8f) })
             updateChip()
+        }
+
+        /** CPU and memory line for the detailed counter; DXVK's own HUD shows the frame rate. */
+        private fun buildStats() {
+            stats.setPadding(dp(10f), dp(4f), dp(10f), dp(4f))
+            stats.background = round(CHIP, 12f, LINE)
+            stats.visibility = View.GONE
+            root.addView(stats, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = dp(6f) })
+            if (!detailedHud) return
+            Thread({
+                val cpu = CpuLoad()
+                while (alive) {
+                    val load = cpu.sample()
+                    val mem = com.droiddeck.launcher.session.MemoryReadout.device()
+                    val line = listOfNotNull(
+                        load?.let { Lang.t("ЦП", "CPU") + " $it%" },
+                        mem?.let { Lang.t("ОЗУ", "RAM") + " ${com.droiddeck.launcher.session.MemoryReadout.gb(it.usedKb)}/${com.droiddeck.launcher.session.MemoryReadout.gb(it.totalKb)} " + Lang.t("ГБ", "GB") },
+                    ).joinToString("   ")
+                    ui.post { stats.text = line }
+                    try { Thread.sleep(1000) } catch (e: InterruptedException) { break }
+                }
+            }, "empire-stats").apply { isDaemon = true; start() }
         }
 
         private fun buildMenu() {
@@ -343,6 +373,7 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
             val showGame = kind == Kind.GAME && sawFrame
             loading.visibility = if (showGame) View.GONE else View.VISIBLE
             chips.visibility = if (showGame) View.VISIBLE else View.GONE
+            stats.visibility = if (showGame && detailedHud && stats.text.isNotEmpty()) View.VISIBLE else View.GONE
             if (showGame) return
             if (snap != null) {
                 if (!watchdogShown) step.text = snap.step
@@ -356,5 +387,32 @@ object EmpireSession : Application.ActivityLifecycleCallbacks {
                 showActions(Lang.t("Отмена", "Cancel") to { activity.overlayExit() })
             }
         }
+    }
+}
+
+/** Share of all cores used by this app's processes, the game and its Linux environment included. */
+private class CpuLoad {
+    private val tick = runCatching { android.system.Os.sysconf(android.system.OsConstants._SC_CLK_TCK) }.getOrDefault(100L).coerceAtLeast(1L)
+    private val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+    private val last = HashMap<Int, Long>()
+    private var lastAt = 0L
+
+    fun sample(): Int? {
+        val now = System.nanoTime()
+        var used = 0L
+        val seen = HashMap<Int, Long>()
+        for (dir in java.io.File("/proc").listFiles().orEmpty()) {
+            val pid = dir.name.toIntOrNull() ?: continue
+            val stat = runCatching { java.io.File(dir, "stat").readText() }.getOrNull() ?: continue
+            val f = stat.substringAfterLast(')').trim().split(' ')
+            val jiffies = (f.getOrNull(11)?.toLongOrNull() ?: continue) + (f.getOrNull(12)?.toLongOrNull() ?: 0L)
+            seen[pid] = jiffies
+            last[pid]?.let { used += (jiffies - it).coerceAtLeast(0L) }
+        }
+        val elapsed = now - lastAt
+        val first = lastAt == 0L
+        last.clear(); last.putAll(seen); lastAt = now
+        if (first || elapsed <= 0) return null
+        return (used * 1e9 * 100 / (elapsed.toDouble() * tick * cores)).toInt().coerceIn(0, 100)
     }
 }

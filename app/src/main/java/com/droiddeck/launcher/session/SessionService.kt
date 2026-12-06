@@ -630,6 +630,7 @@ class SessionService : Service() {
             components.add(it)
         }
 
+        if (stretchGame) guest.add("BL_GAMESCOPE_ARGS=-S stretch")
         guest.add("BL_WIDTH=" + size.first)
         guest.add("BL_HEIGHT=" + size.second)
         if (noSteamGame()) runCatching {
@@ -2579,6 +2580,9 @@ class SessionService : Service() {
     companion object {
         /** Set by a front end whose sessions never hand over to Steam, such as one game run straight through Proton. */
         @Volatile @JvmStatic var ignoreGuestSteamLaunch = false
+
+        /** Stretch the game's picture over the whole output, whatever resolution the game itself picked. */
+        @Volatile @JvmStatic var stretchGame = false
 
         private const val TAG = "SessionService"
         private const val TRACER_NICE = -6
